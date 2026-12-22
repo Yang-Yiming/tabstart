@@ -1,18 +1,20 @@
-import { useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, ListTodo, Plus, Target } from 'lucide-react'
 import { WidgetCard } from '../../components/WidgetCard'
+import { useTodayKey } from '../../hooks/useTodayKey'
 import { formatDateKey } from '../_shared/activity'
 import { useKanbanStore } from '../kanban/kanban'
-import { getDragData, isTaskDrag, transferKanbanToTodo } from '../_shared/taskTransfer'
+import { clearActiveDrag, getDragData, isTaskDrag, transferKanbanToTodo } from '../_shared/taskTransfer'
 import { useWidgetSettings } from '../widgetSettings'
 import {
   addDays,
   createId,
+  dateFromKey,
   formatDateLabel,
   isCompleted,
   isOverdue,
   isScheduledForDate,
-  moveTodoItem,
+  moveTodoItemToHorizon,
   removeTodoItem,
   toggleTodoItem,
   useTodoStore,
@@ -40,11 +42,29 @@ export function TodoExpandedWidget() {
   const { settings } = useWidgetSettings('todo')
   const carryOverOverdue = Boolean(settings.carryOverOverdue)
   const completedToBottom = Boolean(settings.completedToBottom)
-  const [selectedDate, setSelectedDate] = useState(() => new Date())
+  const todayKey = useTodayKey()
+  const today = useMemo(() => dateFromKey(todayKey), [todayKey])
+  const prevTodayKeyRef = useRef(todayKey)
+  const [selectedDate, setSelectedDate] = useState(() => dateFromKey(todayKey))
   const [adding, setAdding] = useState<TodoHorizon | null>(null)
   const [draft, setDraft] = useState('')
   const [recurrence, setRecurrence] = useState<TodoRecurrence>('none')
   const [dragOver, setDragOver] = useState<TodoHorizon | null>(null)
+
+  useEffect(() => {
+    const prevTodayKey = prevTodayKeyRef.current
+    if (prevTodayKey === todayKey) return
+    prevTodayKeyRef.current = todayKey
+    setSelectedDate((current) =>
+      formatDateKey(current) === prevTodayKey ? dateFromKey(todayKey) : current,
+    )
+  }, [todayKey])
+
+  useEffect(() => {
+    const clearDrag = () => setDragOver(null)
+    window.addEventListener('dragend', clearDrag)
+    return () => window.removeEventListener('dragend', clearDrag)
+  }, [])
 
   const goals = useMemo(() => store.items.filter((item) => item.horizon === 'goal'), [store.items])
 
@@ -53,10 +73,9 @@ export function TodoExpandedWidget() {
     // overdue floats up in the Today column, completed sinks when enabled.
     const rank = (horizon: TodoHorizon, item: TodoItem) => {
       if (completedToBottom && isCompleted(item, selectedDate)) return 2
-      if (horizon === 'daily' && isOverdue(item)) return 0
+      if (horizon === 'daily' && isOverdue(item, today)) return 0
       return 1
     }
-    const todayKey = formatDateKey(new Date())
     const selectedKey = formatDateKey(selectedDate)
     const byHorizon = (horizon: TodoHorizon) => store.items.filter((item) => item.horizon === horizon)
     return {
@@ -64,13 +83,13 @@ export function TodoExpandedWidget() {
         .filter(
           (item) =>
             isScheduledForDate(item, selectedDate) ||
-            (selectedKey === todayKey && carryOverOverdue && isOverdue(item)),
+            (selectedKey === todayKey && carryOverOverdue && isOverdue(item, today)),
         )
         .sort((a, b) => rank('daily', a) - rank('daily', b)),
       weekly: byHorizon('weekly').sort((a, b) => rank('weekly', a) - rank('weekly', b)),
       goal: byHorizon('goal').sort((a, b) => rank('goal', a) - rank('goal', b)),
     }
-  }, [carryOverOverdue, completedToBottom, selectedDate, store.items])
+  }, [carryOverOverdue, completedToBottom, selectedDate, store.items, today, todayKey])
 
   const toggleItem = (item: TodoItem) => {
     setStore((prev) => ({ ...prev, items: toggleTodoItem(prev.items, item, selectedDate) }))
@@ -80,8 +99,18 @@ export function TodoExpandedWidget() {
     setStore((prev) => ({ ...prev, items: removeTodoItem(prev.items, id) }))
   }
 
-  const handleReorder = (draggedId: string, beforeId?: string) => {
-    setStore((prev) => ({ ...prev, items: moveTodoItem(prev.items, draggedId, beforeId) }))
+  const handleMoveToHorizon = (draggedId: string, targetHorizon: TodoHorizon, beforeId?: string) => {
+    setDragOver(null)
+    setStore((prev) => ({
+      ...prev,
+      items: moveTodoItemToHorizon(
+        prev.items,
+        draggedId,
+        targetHorizon,
+        targetHorizon === 'daily' ? formatDateKey(selectedDate) : undefined,
+        beforeId,
+      ),
+    }))
   }
 
   const addItem = (horizon: TodoHorizon) => {
@@ -105,14 +134,15 @@ export function TodoExpandedWidget() {
   const handleTaskDrop = (event: DragEvent, horizon: TodoHorizon) => {
     const dragged = getDragData(event)
     if (dragged?.source === 'todo') {
-      // Internal drag: dropping on a column background moves the item to its end.
+      // Internal drag: dropping on a column background moves the item into that horizon at the end.
       event.preventDefault()
-      setDragOver(null)
-      handleReorder(dragged.id)
+      handleMoveToHorizon(dragged.id, horizon)
+      clearActiveDrag()
       return
     }
     event.preventDefault()
     setDragOver(null)
+    clearActiveDrag()
     if (!dragged || dragged.source !== 'kanban') return
     const { kanban, todo } = transferKanbanToTodo(
       kanbanStore,
@@ -149,7 +179,11 @@ export function TodoExpandedWidget() {
                 event.dataTransfer.dropEffect = 'move'
                 setDragOver(horizon)
               }}
-              onDragLeave={() => setDragOver((prev) => (prev === horizon ? null : prev))}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setDragOver((prev) => (prev === horizon ? null : prev))
+                }
+              }}
               onDrop={(event) => handleTaskDrop(event, horizon)}
               className={[
                 'flex min-h-0 min-w-0 flex-1 flex-col gap-1.5 rounded-2xl border border-white/10 bg-black/15 p-2 transition',
@@ -178,11 +212,11 @@ export function TodoExpandedWidget() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSelectedDate(new Date())}
+                      onClick={() => setSelectedDate(dateFromKey(todayKey))}
                       className="max-w-20 truncate px-1 text-[10px] font-medium text-white/65 transition hover:text-white"
                       title="Return to today"
                     >
-                      {formatDateLabel(selectedDate)}
+                      {formatDateLabel(selectedDate, today)}
                     </button>
                     <button
                       type="button"
@@ -202,13 +236,29 @@ export function TodoExpandedWidget() {
                 ) : horizon === 'goal' ? (
                   <div className="space-y-1">
                     {items.map((goal) => (
-                      <GoalRow key={goal.id} goal={goal} items={store.items} onToggle={toggleItem} onRemove={removeItem} onReorder={handleReorder} />
+                      <GoalRow
+                        key={goal.id}
+                        goal={goal}
+                        items={store.items}
+                        onToggle={toggleItem}
+                        onRemove={removeItem}
+                        onReorder={(draggedId, beforeId) => handleMoveToHorizon(draggedId, horizon, beforeId)}
+                      />
                     ))}
                   </div>
                 ) : (
                   <div className="space-y-0.5">
                     {items.map((item) => (
-                      <TaskRow key={item.id} item={item} goals={goals} date={selectedDate} onToggle={toggleItem} onRemove={removeItem} onReorder={handleReorder} />
+                      <TaskRow
+                        key={item.id}
+                        item={item}
+                        goals={goals}
+                        date={selectedDate}
+                        today={today}
+                        onToggle={toggleItem}
+                        onRemove={removeItem}
+                        onReorder={(draggedId, beforeId) => handleMoveToHorizon(draggedId, horizon, beforeId)}
+                      />
                     ))}
                   </div>
                 )}

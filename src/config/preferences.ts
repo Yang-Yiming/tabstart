@@ -82,17 +82,35 @@ export const DEFAULT_SEARCH_SETTINGS: SearchSettings = {
   ),
 }
 
+const MODIFIER_ONLY_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift', 'CapsLock'])
+
+/**
+ * Validate a search-engine keyboard shortcut.
+ * Rejects bare keys (no modifier), modifier-only keys, and bare `Shift+<char>`
+ * combinations which would intercept typing uppercase letters or shifted symbols.
+ */
+export function isValidEngineShortcut(
+  shortcut: SearchEngineShortcut | null | undefined,
+): shortcut is SearchEngineShortcut {
+  if (!shortcut || typeof shortcut.key !== 'string' || shortcut.key.length === 0) return false
+  if (MODIFIER_ONLY_KEYS.has(shortcut.key)) return false
+  if (!shortcut.mod && !shortcut.alt && !shortcut.shift) return false
+  if (!shortcut.mod && !shortcut.alt && shortcut.shift && shortcut.key.length === 1) return false
+  return true
+}
+
 function normalizeShortcut(value: unknown): SearchEngineShortcut | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
-  const key = typeof record.key === 'string' ? record.key : ''
-  if (!key) return null
-  const mod = Boolean(record.mod)
-  const alt = Boolean(record.alt)
-  const shift = Boolean(record.shift)
-  // A shortcut without any modifier would fire while typing; require one.
-  if (!mod && !alt && !shift) return null
-  return { key, mod, alt, shift }
+  const rawKey = typeof record.key === 'string' ? record.key : ''
+  const key = rawKey.length === 1 ? rawKey.toLowerCase() : rawKey
+  const shortcut: SearchEngineShortcut = {
+    key,
+    mod: Boolean(record.mod),
+    alt: Boolean(record.alt),
+    shift: Boolean(record.shift),
+  }
+  return isValidEngineShortcut(shortcut) ? shortcut : null
 }
 
 export function shortcutEquals(a: SearchEngineShortcut, b: SearchEngineShortcut): boolean {
@@ -226,9 +244,16 @@ export function formatShortcut(shortcut: SearchEngineShortcut | null | undefined
   return parts.join('+')
 }
 
-/** True when a keyboard event exactly matches a stored shortcut. */
-export function shortcutMatches(event: KeyboardEvent, shortcut: SearchEngineShortcut | null | undefined): boolean {
-  if (!shortcut) return false
+type ShortcutKeyEvent = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>
+
+/** True when a keyboard event is the global search-focus shortcut (`⌘/Ctrl + K`). */
+export function isSearchFocusShortcut(event: ShortcutKeyEvent): boolean {
+  return (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k'
+}
+
+/** True when a keyboard event exactly matches a valid stored shortcut. */
+export function shortcutMatches(event: ShortcutKeyEvent, shortcut: SearchEngineShortcut | null | undefined): boolean {
+  if (!isValidEngineShortcut(shortcut)) return false
   const primaryMod = event.metaKey || event.ctrlKey
   if (shortcut.mod !== primaryMod) return false
   if (shortcut.alt !== event.altKey) return false

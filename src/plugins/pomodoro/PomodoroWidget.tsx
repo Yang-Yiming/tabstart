@@ -17,6 +17,7 @@ export function PomodoroCompactWidget() {
             type="button"
             onClick={toggleMode}
             className="max-w-16 truncate rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/75 transition hover:bg-white/15 hover:text-white"
+            aria-label={`Switch mode (current: ${mode})`}
             title="Switch mode"
           >
             {mode}
@@ -32,6 +33,8 @@ export function PomodoroCompactWidget() {
             type="button"
             onClick={toggleRunning}
             className="flex flex-1 items-center justify-center rounded-lg bg-white/10 py-1.5 text-white transition hover:bg-white/20"
+            aria-label={running ? 'Pause timer' : 'Start timer'}
+            title={running ? 'Pause' : 'Start'}
           >
             {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
           </button>
@@ -39,6 +42,7 @@ export function PomodoroCompactWidget() {
             type="button"
             onClick={reset}
             className="rounded-lg bg-white/10 p-1 text-white/75 transition hover:bg-white/20 hover:text-white"
+            aria-label="Reset timer"
             title="Reset"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -77,6 +81,8 @@ export function PomodoroLargeWidget() {
           type="button"
           onClick={toggleRunning}
           className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
+          aria-label={running ? 'Pause timer' : 'Start timer'}
+          title={running ? 'Pause' : 'Start'}
         >
           {running ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
         </button>
@@ -84,6 +90,8 @@ export function PomodoroLargeWidget() {
           type="button"
           onClick={reset}
           className="rounded-xl bg-white/10 p-2 text-white transition hover:bg-white/20"
+          aria-label="Reset timer"
+          title="Reset"
         >
           <RotateCcw className="h-5 w-5" />
         </button>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Flame } from 'lucide-react'
 import { WidgetCard } from '../../components/WidgetCard'
-import { addDays, calculateStreakStats, formatDateKey, useActivityStore } from '../_shared/activity'
+import { useTodayKey } from '../../hooks/useTodayKey'
+import { calculateStreakStats, useActivityStore } from '../_shared/activity'
 import { useWidgetSettings } from '../widgetSettings'
 
 export function StreakWidget() {
@@ -12,23 +13,20 @@ export function StreakWidget() {
   const [activeTopic, setActiveTopic] = useState(store.topics[0] ?? '论文')
   const topics = store.topics.length > 0 ? store.topics : ['论文']
   const safeTopic = topics.includes(activeTopic) ? activeTopic : topics[0]
+  const todayKey = useTodayKey()
+
+  const today = useMemo(() => {
+    const [year, month, day] = todayKey.split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }, [todayKey])
 
   const stats = useMemo(
-    () => calculateStreakStats(store.data[safeTopic] ?? {}, store.goals[safeTopic] ?? 1),
-    [store.data, store.goals, safeTopic],
+    () => calculateStreakStats(store.data[safeTopic] ?? {}, store.goals[safeTopic] ?? 1, today),
+    [store.data, store.goals, safeTopic, today],
   )
 
-  const showLossInBigNumber = useMemo(() => {
-    if (bigNumberMode === 'loss') return true
-    if (bigNumberMode === 'win') return false
-    const topicData = store.data[safeTopic] ?? {}
-    const effectiveGoal = Math.max(1, store.goals[safeTopic] ?? 1)
-    const todayDate = new Date()
-    todayDate.setHours(0, 0, 0, 0)
-    const yesterdayKey = formatDateKey(addDays(todayDate, -1))
-    const yesterdayDone = (topicData[yesterdayKey] ?? 0) >= effectiveGoal
-    return !yesterdayDone && stats.today < effectiveGoal
-  }, [bigNumberMode, store.data, store.goals, safeTopic, stats.today])
+  const showLossInBigNumber =
+    bigNumberMode === 'loss' ? true : bigNumberMode === 'win' ? false : stats.current === 0
 
   const switchTopic = () => {
     const currentIndex = topics.indexOf(safeTopic)

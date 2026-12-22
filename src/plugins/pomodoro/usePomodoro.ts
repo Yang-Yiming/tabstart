@@ -7,10 +7,25 @@ export const POMODORO_MODES = {
 
 export type PomodoroMode = keyof typeof POMODORO_MODES
 
-interface PomodoroState {
+export interface PomodoroState {
   mode: PomodoroMode
   secondsLeft: number
   running: boolean
+}
+
+/**
+ * Compute the next timer state when toggling Play/Pause.
+ * Pressing Play after the countdown has reached 00:00 restarts the current mode.
+ */
+export function getNextToggleState(current: PomodoroState): PomodoroState {
+  if (current.running) {
+    return { ...current, running: false }
+  }
+  return {
+    ...current,
+    running: true,
+    secondsLeft: current.secondsLeft <= 0 ? POMODORO_MODES[current.mode] : current.secondsLeft,
+  }
 }
 
 /**
@@ -96,7 +111,10 @@ export function usePomodoro() {
   }
   const toggleMode = () => switchMode(snapshot.mode === 'work' ? 'break' : 'work')
   const reset = () => switchMode(snapshot.mode)
-  const toggleRunning = () => update({ running: !snapshot.running })
+  const toggleRunning = () => {
+    commit(getNextToggleState(state))
+    syncInterval()
+  }
 
   const minutes = String(Math.floor(snapshot.secondsLeft / 60)).padStart(2, '0')
   const seconds = String(snapshot.secondsLeft % 60).padStart(2, '0')

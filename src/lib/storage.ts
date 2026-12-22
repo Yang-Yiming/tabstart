@@ -8,9 +8,25 @@ type ChromeStorageArea = {
   set(items: Record<string, unknown>): Promise<void>
 }
 
+export type ChromeStorageChange = {
+  oldValue?: unknown
+  newValue?: unknown
+}
+
+export type ChromeStorageOnChangedListener = (
+  changes: Record<string, ChromeStorageChange>,
+  areaName: string,
+) => void
+
+type ChromeStorageOnChanged = {
+  addListener(callback: ChromeStorageOnChangedListener): void
+  removeListener(callback: ChromeStorageOnChangedListener): void
+}
+
 type ChromeLike = {
   storage?: {
     local?: ChromeStorageArea
+    onChanged?: ChromeStorageOnChanged
   }
   runtime?: {
     id?: string

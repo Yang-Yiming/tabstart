@@ -115,9 +115,8 @@ export function useBackground(enabled = true): BackgroundControls {
   // (cleared storage, IndexedDB unavailable) fall back to the default
   // background instead of keeping a dead reference.
   useEffect(() => {
-    if (!enabled || !bgHydrated || restoreFileBgRef.current) return
+    if (!enabled || !bgHydrated || bg.mode !== 'file' || uploadedFileRef.current || restoreFileBgRef.current) return
     restoreFileBgRef.current = true
-    if (bg.mode !== 'file' || uploadedFileRef.current) return
 
     let cancelled = false
     loadBackgroundImage().then((record) => {
@@ -144,6 +143,7 @@ export function useBackground(enabled = true): BackgroundControls {
   useEffect(() => {
     if (enabled) return
     restoreFileBgRef.current = false
+    uploadedFileRef.current = false
     if (!fileUrl) return
     URL.revokeObjectURL(fileUrl)
     setFileUrl(null)
@@ -162,6 +162,7 @@ export function useBackground(enabled = true): BackgroundControls {
     : ''
 
   const releaseFileUrl = useCallback(() => {
+    uploadedFileRef.current = false
     if (fileUrl) URL.revokeObjectURL(fileUrl)
     setFileUrl(null)
   }, [fileUrl])

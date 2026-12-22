@@ -49,58 +49,57 @@ export function getTopicValue(store: ActivityStore, topic: string, date: Date) {
   return store.data[topic]?.[formatDateKey(date)] ?? 0
 }
 
-function addDateKeyDays(key: string, days: number) {
-  const date = new Date(`${key}T12:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().split('T')[0]
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
+const MS_PER_DAY = 86_400_000
+
+function parseDateKeyToUtcDay(key: string): number | null {
+  if (!DATE_KEY_RE.test(key)) return null
+  const [year, month, day] = key.split('-').map(Number)
+  const utcMs = Date.UTC(year, month - 1, day)
+  const check = new Date(utcMs)
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null
+  }
+  return utcMs / MS_PER_DAY
 }
 
 export function calculateStreakStats(topicData: TopicData = {}, goal = 1, today = new Date()): StreakStats {
   const effectiveGoal = Math.max(1, goal)
   const normalizedToday = new Date(today)
   normalizedToday.setHours(0, 0, 0, 0)
+  const todayKey = formatDateKey(normalizedToday)
+  const todayDay = parseDateKeyToUtcDay(todayKey)!
 
-  let current = 0
-  for (let offset = 0; ; offset++) {
-    const key = formatDateKey(addDays(normalizedToday, -offset))
-    if ((topicData[key] ?? 0) < effectiveGoal) break
-    current += 1
-  }
-
-  const activeKeys = Object.entries(topicData)
-    .filter(([, value]) => value >= effectiveGoal)
-    .map(([key]) => key)
-    .sort()
+  const activeDays = Object.entries(topicData)
+    .filter(([key, value]) => key <= todayKey && value >= effectiveGoal)
+    .map(([key]) => parseDateKeyToUtcDay(key))
+    .filter((day): day is number => day !== null && day <= todayDay)
+    .sort((a, b) => a - b)
 
   let best = 0
   let run = 0
-  let previousKey: string | null = null
+  let prevDay: number | null = null
 
-  for (const key of activeKeys) {
-    if (previousKey && addDateKeyDays(previousKey, 1) === key) {
-      run += 1
-    } else {
-      run = 1
-    }
-    best = Math.max(best, run)
-    previousKey = key
+  for (const day of activeDays) {
+    if (prevDay === day) continue
+    run = prevDay !== null && day === prevDay + 1 ? run + 1 : 1
+    if (run > best) best = run
+    prevDay = day
   }
 
-  let losing = 0
-  if (activeKeys.length > 0) {
-    for (let offset = 0; ; offset++) {
-      const key = formatDateKey(addDays(normalizedToday, -offset))
-      if ((topicData[key] ?? 0) >= effectiveGoal) break
-      losing += 1
-    }
-  } else {
-    losing = Infinity
-  }
+  const lastActiveDay = activeDays.length > 0 ? activeDays[activeDays.length - 1] : null
+  // Keep an active streak alive through today when yesterday met the goal.
+  const current = lastActiveDay !== null && todayDay - lastActiveDay <= 1 ? run : 0
+  const losing = lastActiveDay !== null ? todayDay - lastActiveDay : Infinity
 
   return {
     current,
     best,
-    today: topicData[formatDateKey(normalizedToday)] ?? 0,
+    today: topicData[todayKey] ?? 0,
     losing,
   }
 }

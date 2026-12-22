@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Check, Minus, Plus } from 'lucide-react'
 import { WidgetCard } from '../../components/WidgetCard'
+import { useTodayKey } from '../../hooks/useTodayKey'
 import { getIntensityTone, legendTones } from './intensity'
 import {
   DEFAULT_ACTIVITY_TOPICS,
@@ -20,6 +21,7 @@ interface HeatmapCellProps {
   value: number
   selected: boolean
   isToday: boolean
+  isFuture: boolean
   goal: number
   onSelect: (day: Date) => void
 }
@@ -35,19 +37,28 @@ const HeatmapCell = memo(function HeatmapCell({
   value,
   selected,
   isToday,
+  isFuture,
   goal,
   onSelect,
 }: HeatmapCellProps) {
   return (
     <button
       type="button"
-      aria-label={`${dateKey}: ${value}`}
+      disabled={isFuture}
+      aria-label={isFuture ? `${dateKey} (future)` : `${dateKey}: ${value}`}
+      title={isFuture ? `${dateKey} (future)` : undefined}
       data-intensity={getIntensityTone(value, goal)}
       data-selected={selected ? 'true' : undefined}
       data-today={isToday ? 'true' : undefined}
-      onClick={() => onSelect(day)}
+      data-future={isFuture ? 'true' : undefined}
+      onClick={() => {
+        if (!isFuture) onSelect(day)
+      }}
       style={intensityStyle(value, goal)}
-      className="heatmap-cell aspect-square w-full rounded-[3px] transition"
+      className={[
+        'heatmap-cell aspect-square w-full rounded-[3px] transition',
+        isFuture ? 'pointer-events-none opacity-35' : '',
+      ].join(' ')}
     />
   )
 })
@@ -66,15 +77,14 @@ export function HeatmapWidget() {
     }
   }, [store.topics, activeTopic])
 
-  const todayKey = useMemo(() => {
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
-    return formatDateKey(d)
-  }, [])
+  const todayKey = useTodayKey()
+
+  const today = useMemo(() => {
+    const [year, month, day] = todayKey.split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }, [todayKey])
 
   const weeks = useMemo(() => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
     const todayWeekday = today.getDay() === 0 ? 6 : today.getDay() - 1
     const result: Date[][] = []
     const end = addDays(today, -todayWeekday)
@@ -87,7 +97,7 @@ export function HeatmapWidget() {
       result.push(days)
     }
     return result
-  }, [])
+  }, [today])
 
   const monthLabels = useMemo(() => {
     const labels: { weekIdx: number; label: string }[] = []
@@ -124,10 +134,17 @@ export function HeatmapWidget() {
   }, [weeks, store, activeTopic])
 
   const selectedKey = selected ? formatDateKey(selected) : null
-  const selectDay = useCallback((day: Date) => setSelected(day), [])
+  const selectDay = useCallback(
+    (day: Date) => {
+      if (formatDateKey(day) > todayKey) return
+      setSelected(day)
+    },
+    [todayKey],
+  )
 
   const setValue = (date: Date, delta: number) => {
     const key = formatDateKey(date)
+    if (key > todayKey) return
     setStore((prev) => {
       const topicData = { ...(prev.data[activeTopic] ?? {}) }
       const next = Math.max(0, (topicData[key] ?? 0) + delta)
@@ -139,11 +156,6 @@ export function HeatmapWidget() {
   const selectedValue = selected ? getValue(selected) : 0
 
   const goal = store.goals[activeTopic] ?? 0
-  const today = useMemo(() => {
-    const date = new Date()
-    date.setHours(0, 0, 0, 0)
-    return date
-  }, [])
   const todayValue = getValue(today)
 
   const incrementToday = () => {
@@ -244,14 +256,16 @@ export function HeatmapWidget() {
                 <div key={weekIdx} className="flex flex-col gap-[4px]">
                   {days.map((day) => {
                     const key = formatDateKey(day)
+                    const isFuture = key > todayKey
                     return (
                       <HeatmapCell
                         key={key}
                         day={day}
                         dateKey={key}
-                        value={valuesByKey[key] ?? 0}
-                        selected={selectedKey === key}
+                        value={isFuture ? 0 : (valuesByKey[key] ?? 0)}
+                        selected={!isFuture && selectedKey === key}
                         isToday={key === todayKey}
+                        isFuture={isFuture}
                         goal={goal}
                         onSelect={selectDay}
                       />
