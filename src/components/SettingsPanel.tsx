@@ -1,7 +1,9 @@
 import {
+  ChevronRight,
   Clock3,
   Folder,
   Globe,
+  Image,
   LayoutGrid,
   Link,
   Maximize2,
@@ -11,13 +13,22 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Sun,
+  SunMoon,
+  Type,
   Upload,
   X,
 } from 'lucide-react'
-import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { RevealOnMount } from './RevealOnMount'
-import { ThemeSurface } from './ThemeSurface'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react'
 import {
   CLOCK_LOCALE_OPTIONS,
   CLOCK_SETTINGS_KEY,
@@ -51,10 +62,25 @@ import type { BackgroundControls } from '../hooks/useBackground'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { useActiveTheme, useWidgets } from '../plugins/hooks'
 import { groupWidgets, useEnabledPlugins } from '../plugins/registry'
-import { useWidgetSettings } from '../plugins/widgetSettings'
 import type { WidgetSettingsSchema } from '../plugins/types'
+import { useWidgetSettings } from '../plugins/widgetSettings'
 import { SettingField } from './SettingField'
-import { Toggle } from './Toggle'
+import { ModalDialog } from './settings/ModalDialog'
+import {
+  SettingsCard,
+  SettingsEmptyState,
+  SettingsOptionCard,
+  SettingsRow,
+  SettingsSection,
+  SettingsToggleRow,
+  settingsButtonGhostClass,
+  settingsButtonPrimaryClass,
+  settingsButtonSecondaryClass,
+  settingsCloseButtonClass,
+  settingsDangerIconButtonClass,
+  settingsInputClass,
+  settingsSelectClass,
+} from './settings/SettingsPrimitives'
 
 interface SettingsPanelProps {
   theme: ThemeMode
@@ -108,6 +134,7 @@ export function SettingsPanel({
   background,
   onClose,
 }: SettingsPanelProps) {
+  const titleId = useId()
   const [active, setActive] = useState<'general' | 'appearance' | 'widgets'>('general')
   const [widgetsOpen, setWidgetsOpen] = useState(false)
   const [activeWidgetKey, setActiveWidgetKey] = useState<string | null>(null)
@@ -131,18 +158,22 @@ export function SettingsPanel({
   }, [isEnabled, widgets])
 
   const activeEntry = useMemo(
-    () => sidebarGroups.flatMap((group) => group.entries).find((entry) => entry.key === activeWidgetKey) ?? null,
+    () =>
+      sidebarGroups
+        .flatMap((group) => group.entries)
+        .find((entry) => entry.key === activeWidgetKey) ?? null,
     [sidebarGroups, activeWidgetKey],
   )
 
   const selectCategory = (id: 'general' | 'appearance' | 'widgets') => {
     if (id === 'widgets') {
       if (active === 'widgets') {
-        setActive('appearance')
-        setWidgetsOpen(false)
+        if (sidebarGroups.length > 0) {
+          setWidgetsOpen((open) => !open)
+        }
       } else {
         setActive('widgets')
-        setWidgetsOpen(true)
+        setWidgetsOpen(sidebarGroups.length > 0)
       }
     } else {
       setActive(id)
@@ -151,153 +182,194 @@ export function SettingsPanel({
   }
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
-  useEffect(() => {
     if (active === 'widgets' && !activeEntry && sidebarGroups.length > 0) {
       setActiveWidgetKey(sidebarGroups[0].entries[0].key)
     }
   }, [active, activeEntry, sidebarGroups])
 
   const headerTitle =
-    active === 'general' ? 'General' : active === 'appearance' ? 'Appearance' : (activeEntry?.label ?? 'Widgets')
+    active === 'general'
+      ? 'General'
+      : active === 'appearance'
+        ? 'Appearance'
+        : (activeEntry?.label ?? 'Widgets')
 
   return (
-    <RevealOnMount className="fixed inset-0 z-50" onClose={onClose}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <Suspense
-        fallback={
-          <div className="chrome-panel settings-panel absolute left-1/2 top-1/2 h-[620px] w-[780px] max-h-[85vh] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border shadow-2xl" />
-        }
+    <ModalDialog onClose={onClose} labelledBy={titleId}>
+      <aside
+        className="w-48 shrink-0 overflow-y-auto border-r border-[var(--panel-border)] bg-[var(--panel-sidebar-bg)] p-4"
+        aria-label="设置分类"
       >
-            <ThemeSurface
-              onClick={(event) => event.stopPropagation()}
-              fallbackClassName="chrome-panel settings-panel"
-              className="absolute left-1/2 top-1/2 flex h-[620px] w-[780px] max-h-[85vh] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border chrome-panel settings-panel shadow-2xl"
-            >
-            <div className="settings-sidebar w-44 shrink-0 overflow-y-auto border-r border-slate-900/10 dark:border-white/10 bg-slate-100/70 dark:bg-black/30 p-4">
-              <h2 className="mb-4 px-2 text-sm font-semibold text-slate-900 dark:text-white">Settings</h2>
-              <div className="flex flex-col gap-1">
-                {categories.map((category) => (
-                  <div key={category.id} className="flex flex-col gap-1">
-                    <button
-                      type="button"
-                      onClick={() => selectCategory(category.id)}
-                      className={[
-                        'flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition',
-                        active === category.id
-                          ? 'bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-white'
-                          : 'text-slate-600 dark:text-white/50 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-800 dark:hover:text-white/85',
-                      ].join(' ')}
-                    >
-                      {category.icon}
-                      {category.name}
-                    </button>
-                    {category.id === 'widgets' && widgetsOpen && sidebarGroups.length > 0 && (
-                      <div className="ml-4 flex flex-col gap-0.5 border-l border-slate-900/10 dark:border-white/10 pl-2">
-                        {sidebarGroups.map((group) =>
-                          group.entries.length === 1 ? (
-                            <button
-                              key={group.entries[0].key}
-                              type="button"
-                              onClick={() => setActiveWidgetKey(group.entries[0].key)}
-                              className={[
-                                'rounded-lg px-2 py-1.5 text-left text-xs transition',
-                                active === 'widgets' && activeEntry?.key === group.entries[0].key
-                                  ? 'bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-white'
-                                  : 'text-slate-600 dark:text-white/45 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-800 dark:hover:text-white/80',
-                              ].join(' ')}
-                            >
-                              {group.entries[0].label}
-                            </button>
-                          ) : (
-                            <div key={group.groupName} className="flex flex-col gap-0.5">
-                              <div className="flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600 dark:text-white/40">
-                                <Folder className="h-3 w-3 shrink-0" />
-                                {group.groupName}
-                              </div>
-                              {group.entries.map((entry) => (
-                                <button
-                                  key={entry.key}
-                                  type="button"
-                                  onClick={() => setActiveWidgetKey(entry.key)}
-                                  className={[
-                                    'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition',
-                                    active === 'widgets' && activeEntry?.key === entry.key
-                                      ? 'bg-slate-900/10 dark:bg-white/10 text-slate-900 dark:text-white'
-                                      : 'text-slate-600 dark:text-white/45 hover:bg-slate-900/5 dark:hover:bg-white/5 hover:text-slate-800 dark:hover:text-white/80',
-                                  ].join(' ')}
-                                >
-                                  <span
-                                    className={[
-                                      'h-1 w-1 shrink-0 rounded-full',
-                                      active === 'widgets' && activeEntry?.key === entry.key
-                                        ? 'bg-sky-500/80 dark:bg-sky-300/80'
-                                        : 'bg-slate-900/25 dark:bg-white/25',
-                                    ].join(' ')}
-                                  />
-                                  {entry.label}
-                                </button>
-                              ))}
-                            </div>
-                          ),
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+        <h2
+          id={titleId}
+          className="mb-3 px-2.5 pt-0.5 text-sm font-semibold text-[var(--panel-text)]"
+        >
+          Settings
+        </h2>
+        <nav className="flex flex-col gap-1">
+          {categories.map((category) => {
+            const isCategoryActive = active === category.id
+            const isWidgets = category.id === 'widgets'
+            const hasWidgetEntries = sidebarGroups.length > 0
 
-            <div className="flex min-h-[360px] flex-1 flex-col">
-              <div className="flex items-center justify-between border-b border-slate-900/10 dark:border-white/10 p-6">
-                <h3 className="text-lg font-medium text-slate-900 dark:text-white">{headerTitle}</h3>
+            return (
+              <div key={category.id} className="flex flex-col gap-1">
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="rounded-full p-2 text-slate-600 dark:text-white/60 transition hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white"
-                  aria-label="Close"
+                  onClick={() => selectCategory(category.id)}
+                  aria-current={isCategoryActive ? 'page' : undefined}
+                  aria-expanded={isWidgets && hasWidgetEntries ? widgetsOpen : undefined}
+                  className={[
+                    'flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm font-medium transition',
+                    isCategoryActive
+                      ? 'bg-[var(--panel-active-bg)] text-[var(--panel-text)] shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-[var(--panel-border)]'
+                      : 'text-[var(--panel-text-secondary)] hover:bg-[var(--panel-control-hover-bg)] hover:text-[var(--panel-text)]',
+                  ].join(' ')}
                 >
-                  <X className="h-4 w-4" />
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={
+                        isCategoryActive
+                          ? 'text-[var(--panel-accent)]'
+                          : 'text-[var(--panel-text-muted)]'
+                      }
+                    >
+                      {category.icon}
+                    </span>
+                    <span className="truncate">{category.name}</span>
+                  </span>
+                  {isWidgets && hasWidgetEntries && (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className={[
+                        'h-3.5 w-3.5 shrink-0 text-[var(--panel-text-muted)] transition-transform duration-150',
+                        widgetsOpen ? 'rotate-90' : '',
+                      ].join(' ')}
+                    />
+                  )}
                 </button>
-              </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-6">
-                {active === 'general' ? (
-                  <GeneralSection />
-                ) : active === 'appearance' ? (
-                  <AppearanceSection
-                    theme={theme}
-                    onThemeChange={onThemeChange}
-                    fontFamily={fontFamily}
-                    onFontFamilyChange={onFontFamilyChange}
-                    background={background}
-                  />
-                ) : activeEntry ? (
-                  <WidgetSettingsSection key={activeEntry.key} entry={activeEntry} />
-                ) : (
-                  <p className="text-sm text-slate-600 dark:text-white/50">没有可配置的 widget。</p>
+                {isWidgets && widgetsOpen && hasWidgetEntries && (
+                  <div className="ml-3.5 flex flex-col gap-0.5 border-l border-[var(--panel-border)] pl-2.5">
+                    {sidebarGroups.map((group) =>
+                      group.entries.length === 1 ? (
+                        <SidebarWidgetButton
+                          key={group.entries[0].key}
+                          label={group.entries[0].label}
+                          selected={
+                            active === 'widgets' && activeEntry?.key === group.entries[0].key
+                          }
+                          onClick={() => {
+                            setActive('widgets')
+                            setActiveWidgetKey(group.entries[0].key)
+                          }}
+                        />
+                      ) : (
+                        <div key={group.groupName} className="mt-1.5 flex flex-col gap-0.5 first:mt-0">
+                          <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-[var(--panel-text-muted)]">
+                            <Folder className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{group.groupName}</span>
+                          </div>
+                          {group.entries.map((entry) => (
+                            <SidebarWidgetButton
+                              key={entry.key}
+                              label={entry.label}
+                              selected={active === 'widgets' && activeEntry?.key === entry.key}
+                              onClick={() => {
+                                setActive('widgets')
+                                setActiveWidgetKey(entry.key)
+                              }}
+                            />
+                          ))}
+                        </div>
+                      ),
+                    )}
+                  </div>
                 )}
               </div>
-            </div>
-          </ThemeSurface>
-      </Suspense>
-    </RevealOnMount>
+            )
+          })}
+        </nav>
+      </aside>
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex shrink-0 items-center justify-between border-b border-[var(--panel-border)] px-6 py-4">
+          <h3 className="truncate text-base font-semibold tracking-[-0.01em] text-[var(--panel-text)]">
+            {headerTitle}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className={settingsCloseButtonClass}
+            aria-label="关闭设置"
+            title="关闭 (Esc)"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          {active === 'general' ? (
+            <GeneralSection />
+          ) : active === 'appearance' ? (
+            <AppearanceSection
+              theme={theme}
+              onThemeChange={onThemeChange}
+              fontFamily={fontFamily}
+              onFontFamilyChange={onFontFamilyChange}
+              background={background}
+            />
+          ) : activeEntry ? (
+            <WidgetSettingsSection key={activeEntry.key} entry={activeEntry} />
+          ) : (
+            <SettingsEmptyState text="没有可配置的 widget。" />
+          )}
+        </div>
+      </div>
+    </ModalDialog>
+  )
+}
+
+function SidebarWidgetButton({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string
+  selected: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={selected ? 'page' : undefined}
+      className={[
+        'flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium transition',
+        selected
+          ? 'bg-[var(--panel-active-bg)] text-[var(--panel-text)] ring-1 ring-[var(--panel-border)]'
+          : 'text-[var(--panel-text-secondary)] hover:bg-[var(--panel-control-hover-bg)] hover:text-[var(--panel-text)]',
+      ].join(' ')}
+    >
+      <span
+        aria-hidden="true"
+        className={[
+          'h-1.5 w-1.5 shrink-0 rounded-full transition-colors',
+          selected ? 'bg-[var(--panel-accent)]' : 'bg-[var(--panel-border-strong)]',
+        ].join(' ')}
+      />
+      <span className="truncate">{label}</span>
+    </button>
   )
 }
 
 function GeneralSection() {
   return (
-    <>
+    <div className="space-y-6">
       <DashboardSection />
       <ClockSection />
       <SearchSection />
-    </>
+    </div>
   )
 }
 
@@ -317,27 +389,28 @@ function DashboardSection() {
   }
 
   return (
-    <div>
-      <div className="flex items-center gap-2">
-        <Maximize2 className="h-4 w-4 text-slate-600 dark:text-white/70" />
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">仪表盘</h4>
-      </div>
-      <p className="mt-1 text-xs text-slate-600 dark:text-white/50">主页网格与 widget 交互方式。</p>
-
-      <div className="mt-4 space-y-4 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 p-4">
-        <ToggleRow
+    <SettingsSection
+      title="仪表盘"
+      description="主页网格与 widget 交互方式。"
+      icon={<Maximize2 className="h-4 w-4" />}
+    >
+      <SettingsCard>
+        <SettingsToggleRow
           label="放大角标按钮"
           description="悬停 widget 卡片时显示放大角标；关闭后仍可按住 ⌘/Ctrl 并点击卡片来放大。"
           checked={settings.showExpandButton}
           onChange={(value) => update({ showExpandButton: value })}
         />
-      </div>
-    </div>
+      </SettingsCard>
+    </SettingsSection>
   )
 }
 
 function ClockSection() {
-  const [rawSettings, setSettings] = useLocalStorage<ClockSettings>(CLOCK_SETTINGS_KEY, DEFAULT_CLOCK_SETTINGS)
+  const [rawSettings, setSettings] = useLocalStorage<ClockSettings>(
+    CLOCK_SETTINGS_KEY,
+    DEFAULT_CLOCK_SETTINGS,
+  )
   const settings = normalizeClockSettings(rawSettings)
 
   const update = (patch: Partial<ClockSettings>) => {
@@ -349,51 +422,48 @@ function ClockSection() {
   }
 
   return (
-    <div>
-      <div className="flex items-center gap-2">
-        <Clock3 className="h-4 w-4 text-slate-600 dark:text-white/70" />
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">时钟</h4>
-      </div>
-      <p className="mt-1 text-xs text-slate-600 dark:text-white/50">个性化主页顶部的时间显示。</p>
-
-      <div className="mt-4 space-y-4 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 p-4">
-        <ToggleRow
+    <SettingsSection
+      title="时钟"
+      description="个性化主页顶部的时间显示。"
+      icon={<Clock3 className="h-4 w-4" />}
+    >
+      <SettingsCard>
+        <SettingsToggleRow
           label="12 小时制"
           description="关闭时使用 24 小时制显示时间。"
           checked={settings.hour12}
           onChange={(value) => update({ hour12: value })}
         />
-        <ToggleRow
+        <SettingsToggleRow
           label="显示秒数"
           description="在时间中显示秒。"
           checked={settings.showSeconds}
           onChange={(value) => update({ showSeconds: value })}
         />
-        <ToggleRow
+        <SettingsToggleRow
           label="显示日期"
           description="在时间下方显示日期与星期。"
           checked={settings.showDate}
           onChange={(value) => update({ showDate: value })}
         />
-        <div className="flex items-center justify-between gap-6">
-          <div>
-            <h5 className="text-sm font-medium text-slate-900 dark:text-white">语言 / 地区</h5>
-            <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/50">控制日期和时间的格式化方式。</p>
-          </div>
-          <select
-            value={settings.locale}
-            onChange={(event) => update({ locale: event.target.value })}
-            className="rounded-lg border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-3 py-1.5 text-sm text-slate-900 dark:text-white outline-none transition focus:border-slate-900/25 dark:focus:border-white/25"
-          >
-            {CLOCK_LOCALE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-    </div>
+        <SettingsRow label="语言 / 地区" description="控制日期和时间的格式化方式。">
+          {({ controlId }) => (
+            <select
+              id={controlId}
+              value={settings.locale}
+              onChange={(event) => update({ locale: event.target.value })}
+              className={`${settingsSelectClass} min-w-[140px]`}
+            >
+              {CLOCK_LOCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
   )
 }
 
@@ -402,7 +472,10 @@ function SearchSection() {
     SEARCH_ENGINE_STORAGE_KEY,
     DEFAULT_SEARCH_ENGINE,
   )
-  const [rawSettings, setSettings] = useLocalStorage<SearchSettings>(SEARCH_SETTINGS_KEY, DEFAULT_SEARCH_SETTINGS)
+  const [rawSettings, setSettings] = useLocalStorage<SearchSettings>(
+    SEARCH_SETTINGS_KEY,
+    DEFAULT_SEARCH_SETTINGS,
+  )
   const settings = useMemo(() => normalizeSearchSettings(rawSettings), [rawSettings])
   const engines = settings.engines
   const [recordingKey, setRecordingKey] = useState<string | null>(null)
@@ -546,7 +619,13 @@ function SearchSection() {
         return
       }
 
-      if (e.key === 'Meta' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Shift' || e.key === 'CapsLock') {
+      if (
+        e.key === 'Meta' ||
+        e.key === 'Control' ||
+        e.key === 'Alt' ||
+        e.key === 'Shift' ||
+        e.key === 'CapsLock'
+      ) {
         return
       }
 
@@ -590,39 +669,47 @@ function SearchSection() {
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [addShortcut, recordingKey, settings.engines, settings.shortcuts])
 
+  const handleAddKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter' && newEngineName.trim() && newEngineUrl.trim()) {
+      event.preventDefault()
+      addCustomEngine()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      setAddOpen(false)
+      setAddError(null)
+    }
+  }
+
   return (
-    <div className="mt-8">
-      <div className="flex items-center gap-2">
-        <Search className="h-4 w-4 text-slate-600 dark:text-white/70" />
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">搜索栏</h4>
-      </div>
-      <p className="mt-1 text-xs text-slate-600 dark:text-white/50">管理搜索引擎列表、默认搜索引擎和快捷键。</p>
+    <SettingsSection
+      title="搜索栏"
+      description="管理搜索引擎列表、默认搜索引擎和快捷键。"
+      icon={<Search className="h-4 w-4" />}
+    >
+      <SettingsCard>
+        <SettingsRow label="默认搜索引擎" description="按回车键或 ⌘K 后使用的搜索引擎。">
+          {({ controlId }) => (
+            <select
+              id={controlId}
+              value={currentEngine}
+              onChange={(event) => setEngineKey(event.target.value)}
+              className={`${settingsSelectClass} min-w-[140px]`}
+            >
+              {engines.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </SettingsRow>
 
-      <div className="mt-4 space-y-4 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 p-4">
-        <div className="flex items-center justify-between gap-6">
-          <div>
-            <h5 className="text-sm font-medium text-slate-900 dark:text-white">默认搜索引擎</h5>
-            <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/50">按回车键或 ⌘K 后使用的搜索引擎。</p>
-          </div>
-          <select
-            value={currentEngine}
-            onChange={(event) => setEngineKey(event.target.value)}
-            className="rounded-lg border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-3 py-1.5 text-sm text-slate-900 dark:text-white outline-none transition focus:border-slate-900/25 dark:focus:border-white/25"
-          >
-            {engines.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h5 className="text-sm font-medium text-slate-900 dark:text-white">搜索引擎列表</h5>
-              <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/50">点击快捷键按钮绑定组合键，删除不需要的引擎。</p>
-            </div>
+        <SettingsRow
+          layout="stacked"
+          label="搜索引擎列表"
+          description="点击快捷键按钮绑定组合键，删除不需要的引擎。"
+          headerAction={
             <button
               type="button"
               onClick={() => {
@@ -635,171 +722,175 @@ function SearchSection() {
                   setPresetId(missingBuiltins[0] ?? '')
                 }
               }}
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-white/80 transition hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10"
+              className={`${settingsButtonSecondaryClass} h-8 px-2.5`}
             >
               <Plus className="h-3.5 w-3.5" />
               {addOpen ? '收起' : '添加'}
             </button>
-          </div>
+          }
+        >
+          <div className="space-y-3">
+            {addOpen && (
+              <div className="rounded-xl border border-dashed border-[var(--panel-border-dashed)] bg-[var(--panel-card-muted-bg)] p-3">
+                {missingBuiltins.length > 0 && (
+                  <div className="mb-2.5 flex items-center gap-2">
+                    <select
+                      value={presetId || missingBuiltins[0] || ''}
+                      onChange={(event) => setPresetId(event.target.value as SearchEngineKey | '')}
+                      aria-label="选择内置搜索引擎"
+                      className={`${settingsSelectClass} min-w-0 flex-1`}
+                    >
+                      {missingBuiltins.map((id) => (
+                        <option key={id} value={id}>
+                          {SEARCH_ENGINES[id].name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={addPresetEngine}
+                      className={`${settingsButtonSecondaryClass} shrink-0`}
+                    >
+                      添加内置
+                    </button>
+                  </div>
+                )}
 
-          {addOpen && (
-            <div className="mt-3 rounded-xl border border-dashed border-slate-900/15 dark:border-white/15 bg-slate-900/5 dark:bg-black/20 p-3">
-              {missingBuiltins.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <select
-                    value={presetId || missingBuiltins[0] || ''}
-                    onChange={(event) => setPresetId(event.target.value as SearchEngineKey | '')}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-3 py-1.5 text-sm text-slate-900 dark:text-white outline-none transition focus:border-slate-900/25 dark:focus:border-white/25"
-                  >
-                    {missingBuiltins.map((id) => (
-                      <option key={id} value={id}>
-                        {SEARCH_ENGINES[id].name}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex flex-col gap-2">
+                  <input
+                    type="text"
+                    value={newEngineName}
+                    onChange={(event) => {
+                      setNewEngineName(event.target.value)
+                      if (addError) setAddError(null)
+                    }}
+                    onKeyDown={handleAddKeyDown}
+                    placeholder="名称，例如 Baidu"
+                    aria-label="搜索引擎名称"
+                    className={settingsInputClass}
+                  />
+                  <input
+                    type="text"
+                    value={newEngineUrl}
+                    onChange={(event) => {
+                      setNewEngineUrl(event.target.value)
+                      if (addError) setAddError(null)
+                    }}
+                    onKeyDown={handleAddKeyDown}
+                    placeholder="搜索 URL，例如 https://www.baidu.com/s?wd="
+                    aria-label="搜索引擎 URL"
+                    className={settingsInputClass}
+                  />
                   <button
                     type="button"
-                    onClick={addPresetEngine}
-                    className="shrink-0 rounded-lg bg-slate-900/10 dark:bg-white/10 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-white transition hover:bg-slate-900/20 dark:hover:bg-white/20"
+                    onClick={addCustomEngine}
+                    disabled={!newEngineName.trim() || !newEngineUrl.trim()}
+                    className={settingsButtonPrimaryClass}
                   >
-                    添加内置
+                    添加自定义引擎
                   </button>
                 </div>
-              )}
 
-              <div className="mt-2 flex flex-col gap-2">
-                <input
-                  type="text"
-                  value={newEngineName}
-                  onChange={(event) => setNewEngineName(event.target.value)}
-                  placeholder="名称，例如 Baidu"
-                  className="rounded-lg border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-3 py-1.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-white/40 focus:border-slate-900/25 dark:focus:border-white/25 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={newEngineUrl}
-                  onChange={(event) => setNewEngineUrl(event.target.value)}
-                  placeholder="搜索 URL，例如 https://www.baidu.com/s?wd="
-                  className="rounded-lg border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-3 py-1.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-white/40 focus:border-slate-900/25 dark:focus:border-white/25 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={addCustomEngine}
-                  disabled={!newEngineName.trim() || !newEngineUrl.trim()}
-                  className="rounded-lg bg-slate-900/10 dark:bg-white/10 px-3 py-1.5 text-xs font-medium text-slate-900 dark:text-white transition hover:bg-slate-900/20 dark:hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  添加自定义引擎
-                </button>
+                {addError && (
+                  <p className="mt-2 text-xs text-[var(--panel-warning)]">{addError}</p>
+                )}
               </div>
+            )}
 
-              {addError && <p className="mt-2 text-xs text-amber-600 dark:text-amber-300/80">{addError}</p>}
-            </div>
-          )}
-
-          <div className="mt-3 flex flex-col gap-2">
-            {engines.map((item) => {
-              const shortcuts = settings.shortcuts[item.id] ?? []
-              const recording = recordingKey === item.id
-              return (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-black/20 px-3 py-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900/10 dark:bg-white/10 text-sm font-semibold text-slate-800 dark:text-white/80">
-                      {item.name.trim().charAt(0).toUpperCase() || '?'}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm text-slate-900 dark:text-white/90">{item.name}</span>
-                        {item.builtin && (
-                          <span className="shrink-0 rounded bg-slate-900/10 dark:bg-white/10 px-1.5 py-0.5 text-[10px] text-slate-600 dark:text-white/40">
-                            内置
-                          </span>
-                        )}
-                      </div>
-                      <div className="truncate text-xs text-slate-600 dark:text-white/45">{item.url}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteEngine(item.id)}
-                      disabled={engines.length <= 1}
-                      className="shrink-0 rounded-lg p-2 text-slate-600 dark:text-white/40 transition hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/80 disabled:cursor-not-allowed disabled:opacity-30"
-                      aria-label={`删除 ${item.name}`}
-                      title={engines.length <= 1 ? '至少保留一个搜索引擎' : `删除 ${item.name}`}
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {shortcuts.map((shortcut) => (
-                      <span
-                        key={`${shortcut.key}-${shortcut.mod}-${shortcut.alt}-${shortcut.shift}`}
-                        className="flex items-center gap-1 rounded-md border border-slate-900/10 dark:border-white/10 bg-slate-900/10 dark:bg-white/10 px-2 py-1 text-xs text-slate-800 dark:text-white/80"
-                      >
-                        {formatShortcut(shortcut)}
-                        <button
-                          type="button"
-                          onClick={() => removeShortcut(item.id, shortcut)}
-                          className="rounded p-0.5 text-slate-600 dark:text-white/40 transition hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/80"
-                          aria-label={`移除 ${item.name} 的快捷键 ${formatShortcut(shortcut)}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+            <div className="flex flex-col gap-2">
+              {engines.map((item) => {
+                const shortcuts = settings.shortcuts[item.id] ?? []
+                const recording = recordingKey === item.id
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-[var(--panel-border)] bg-[var(--panel-card-muted-bg)] px-3.5 py-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--panel-border)] bg-[var(--panel-control-bg)] text-sm font-semibold text-[var(--panel-text)]">
+                        {item.name.trim().charAt(0).toUpperCase() || '?'}
                       </span>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (recording) {
-                          setRecordingKey(null)
-                          setShortcutError(null)
-                        } else {
-                          setRecordingKey(item.id)
-                          setShortcutError(null)
-                        }
-                      }}
-                      className={[
-                        'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
-                        recording
-                          ? 'border-sky-600/30 dark:border-sky-300/30 bg-sky-500/10 dark:bg-sky-400/10 text-sky-700 dark:text-sky-100'
-                          : 'border-dashed border-slate-900/15 dark:border-white/15 bg-transparent text-slate-600 dark:text-white/50 hover:border-slate-900/25 dark:hover:border-white/25 hover:text-slate-800 dark:hover:text-white/80',
-                      ].join(' ')}
-                    >
-                      {recording ? '按下组合键...' : shortcuts.length === 0 ? '绑定快捷键' : '添加快捷键'}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          {shortcutError && <p className="mt-2 text-xs text-amber-600 dark:text-amber-300/80">{shortcutError}</p>}
-        </div>
-      </div>
-    </div>
-  )
-}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-[var(--panel-text)]">
+                            {item.name}
+                          </span>
+                          {item.builtin && (
+                            <span className="shrink-0 rounded-full border border-[var(--panel-border)] bg-[var(--panel-control-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--panel-text-muted)]">
+                              内置
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-xs text-[var(--panel-text-muted)]">
+                          {item.url}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteEngine(item.id)}
+                        disabled={engines.length <= 1}
+                        className={settingsDangerIconButtonClass}
+                        aria-label={`删除 ${item.name}`}
+                        title={engines.length <= 1 ? '至少保留一个搜索引擎' : `删除 ${item.name}`}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
 
-function ToggleRow({
-  label,
-  description,
-  checked,
-  onChange,
-}: {
-  label: string
-  description: string
-  checked: boolean
-  onChange: (value: boolean) => void
-}) {
-  return (
-    <div className="flex items-center justify-between gap-6">
-      <div>
-        <h5 className="text-sm font-medium text-slate-900 dark:text-white">{label}</h5>
-        <p className="mt-0.5 text-xs leading-5 text-slate-600 dark:text-white/50">{description}</p>
-      </div>
-      <Toggle checked={checked} onChange={onChange} />
-    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {shortcuts.map((shortcut) => (
+                        <span
+                          key={`${shortcut.key}-${shortcut.mod}-${shortcut.alt}-${shortcut.shift}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-[var(--panel-border)] bg-[var(--panel-control-bg)] py-1 pl-2.5 pr-1.5 font-mono text-xs text-[var(--panel-text)]"
+                        >
+                          {formatShortcut(shortcut)}
+                          <button
+                            type="button"
+                            onClick={() => removeShortcut(item.id, shortcut)}
+                            className="rounded-full p-0.5 text-[var(--panel-text-muted)] transition hover:bg-[var(--panel-control-hover-bg)] hover:text-[var(--panel-text)]"
+                            aria-label={`移除 ${item.name} 的快捷键 ${formatShortcut(shortcut)}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (recording) {
+                            setRecordingKey(null)
+                            setShortcutError(null)
+                          } else {
+                            setRecordingKey(item.id)
+                            setShortcutError(null)
+                          }
+                        }}
+                        className={[
+                          'rounded-full border px-2.5 py-1 text-xs font-medium transition',
+                          recording
+                            ? 'border-[var(--panel-accent-border)] bg-[var(--panel-accent-soft)] text-[var(--panel-accent)]'
+                            : 'border-dashed border-[var(--panel-border-dashed)] bg-transparent text-[var(--panel-text-secondary)] hover:border-[var(--panel-border-strong)] hover:text-[var(--panel-text)]',
+                        ].join(' ')}
+                      >
+                        {recording
+                          ? '按下组合键...'
+                          : shortcuts.length === 0
+                            ? '绑定快捷键'
+                            : '添加快捷键'}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {shortcutError && (
+              <p className="text-xs text-[var(--panel-warning)]">{shortcutError}</p>
+            )}
+          </div>
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
   )
 }
 
@@ -820,244 +911,213 @@ function AppearanceSection({
   const activeTheme = themes.find((item) => item.id === activeThemeId)
 
   return (
-    <>
-      <div>
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">字体</h4>
-        <p className="mt-1 text-xs text-slate-600 dark:text-white/50">
-          界面使用的字体系列。系统字体无需联网，加载更快。
-        </p>
-      </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="字体">
-        {FONT_FAMILY_OPTIONS.map((option) => {
-          const selected = fontFamily === option.value
-          return (
-            <button
+    <div className="space-y-6">
+      <SettingsSection
+        title="字体"
+        description="界面使用的字体系列。系统字体无需联网，加载更快。"
+        icon={<Type className="h-4 w-4" />}
+      >
+        <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="字体">
+          {FONT_FAMILY_OPTIONS.map((option) => (
+            <SettingsOptionCard
               key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
+              title={option.label}
+              description={option.description}
+              selected={fontFamily === option.value}
               onClick={() => onFontFamilyChange(option.value)}
-              className={[
-                'flex min-h-16 flex-col justify-between rounded-2xl border p-3 text-left transition',
-                selected
-                  ? 'border-slate-900/25 dark:border-white/30 bg-slate-900/10 dark:bg-white/15 text-slate-900 dark:text-white shadow-lg'
-                  : 'border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85',
-              ].join(' ')}
-            >
-              <span className="text-sm font-medium">{option.label}</span>
-              <span className="mt-0.5 block text-[10px] leading-4 text-slate-600 dark:text-white/45">
-                {option.description}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+            />
+          ))}
+        </div>
+      </SettingsSection>
 
-      <div className="mt-8">
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">主题</h4>
-        <p className="mt-1 text-xs text-slate-600 dark:text-white/50">选择界面的明暗外观。</p>
-      </div>
-
-      <div className="mt-4 grid grid-cols-3 gap-2" role="radiogroup" aria-label="主题">
-        {themeOptions.map((option) => {
-          const selected = theme === option.value
-          return (
-            <button
+      <SettingsSection
+        title="主题"
+        description="选择界面的明暗外观。"
+        icon={<SunMoon className="h-4 w-4" />}
+      >
+        <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="主题">
+          {themeOptions.map((option) => (
+            <SettingsOptionCard
               key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
+              title={option.label}
+              description={option.description}
+              icon={option.icon}
+              selected={theme === option.value}
               onClick={() => onThemeChange(option.value)}
-              className={[
-                'flex min-h-24 flex-col items-start justify-between rounded-2xl border p-3 text-left transition',
-                selected
-                  ? 'border-slate-900/25 dark:border-white/30 bg-slate-900/10 dark:bg-white/15 text-slate-900 dark:text-white shadow-lg'
-                  : 'border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85',
-              ].join(' ')}
-            >
-              {option.icon}
-              <span>
-                <span className="block text-sm font-medium">{option.label}</span>
-                <span className="mt-0.5 block text-[10px] leading-4 text-slate-600 dark:text-white/45">
-                  {option.description}
-                </span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="mt-8">
-        <div>
-          <h4 className="text-sm font-medium text-slate-900 dark:text-white">插件主题</h4>
-          <p className="mt-1 text-xs text-slate-600 dark:text-white/50">选择由插件注册的整页视觉主题。</p>
+              className="min-h-24"
+            />
+          ))}
         </div>
+      </SettingsSection>
 
-        <div className="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="插件主题">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={activeThemeId === 'default'}
+      <SettingsSection
+        title="插件主题"
+        description="选择由插件注册的整页视觉主题。"
+        icon={<Sparkles className="h-4 w-4" />}
+      >
+        <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="插件主题">
+          <SettingsOptionCard
+            title="Default"
+            description="项目默认玻璃风格"
+            selected={activeThemeId === 'default'}
             onClick={() => setActiveThemeId('default')}
-            className={[
-              'flex min-h-16 flex-col justify-between rounded-2xl border p-3 text-left transition',
-              activeThemeId === 'default'
-                ? 'border-slate-900/25 dark:border-white/30 bg-slate-900/10 dark:bg-white/15 text-slate-900 dark:text-white shadow-lg'
-                : 'border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85',
-            ].join(' ')}
-          >
-            <span className="text-sm font-medium">Default</span>
-            <span className="mt-0.5 block text-[10px] leading-4 text-slate-600 dark:text-white/45">项目默认玻璃风格</span>
-          </button>
+          />
 
-          {themes.map((item) => {
-            const selected = activeThemeId === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => setActiveThemeId(item.id)}
-                className={[
-                  'flex min-h-16 flex-col justify-between rounded-2xl border p-3 text-left transition',
-                  selected
-                    ? 'border-slate-900/25 dark:border-white/30 bg-slate-900/10 dark:bg-white/15 text-slate-900 dark:text-white shadow-lg'
-                    : 'border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85',
-                ].join(' ')}
-              >
-                <span className="text-sm font-medium">{item.name}</span>
-                {item.description && (
-                  <span className="mt-0.5 block text-[10px] leading-4 text-slate-600 dark:text-white/45">{item.description}</span>
-                )}
-              </button>
-            )
-          })}
+          {themes.map((item) => (
+            <SettingsOptionCard
+              key={item.id}
+              title={item.name}
+              description={item.description}
+              selected={activeThemeId === item.id}
+              onClick={() => setActiveThemeId(item.id)}
+            />
+          ))}
         </div>
-      </div>
+      </SettingsSection>
 
-      <WallpaperSection background={background} disabled={activeTheme?.supportsWallpaper === false} />
-    </>
+      <WallpaperSection
+        background={background}
+        disabled={activeTheme?.supportsWallpaper === false}
+      />
+    </div>
   )
 }
 
-function WallpaperSection({ background, disabled }: { background: BackgroundControls; disabled: boolean }) {
+function WallpaperSection({
+  background,
+  disabled,
+}: {
+  background: BackgroundControls
+  disabled: boolean
+}) {
   const { backgroundSrc, fileInputRef, handleFileChange, applyUrl, applyBing } = background
   const [urlOpen, setUrlOpen] = useState(false)
   const [urlValue, setUrlValue] = useState('')
 
   const applyUrlInput = () => {
+    if (!urlValue.trim()) return
     applyUrl(urlValue)
     setUrlValue('')
     setUrlOpen(false)
   }
 
   return (
-    <div className="mt-8">
-      <div>
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">壁纸</h4>
-        <p className="mt-1 text-xs text-slate-600 dark:text-white/50">
-          {disabled ? '当前平面主题不使用壁纸；切换到其他主题后可继续编辑。' : '选择启动页的背景图片。'}
-        </p>
-      </div>
-
+    <SettingsSection
+      title="壁纸"
+      description={
+        disabled
+          ? '当前平面主题不使用壁纸；切换到其他主题后可继续编辑。'
+          : '选择启动页的背景图片。'
+      }
+      icon={<Image className="h-4 w-4" />}
+    >
       {!disabled && (
-        <>
-      <div className="mt-4 h-28 overflow-hidden rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5">
-        {backgroundSrc ? (
-          <div
-            className="h-full w-full bg-cover bg-center"
-            style={{ backgroundImage: `url(${backgroundSrc})` }}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-xs text-slate-600 dark:text-white/40">
-            当前没有背景图片
+        <SettingsCard divided={false} className="space-y-3">
+          <div className="h-28 overflow-hidden rounded-xl border border-[var(--panel-border)] bg-[var(--panel-card-muted-bg)]">
+            {backgroundSrc ? (
+              <div
+                className="h-full w-full bg-cover bg-center"
+                style={{ backgroundImage: `url(${backgroundSrc})` }}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs text-[var(--panel-text-muted)]">
+                当前没有背景图片
+              </div>
+            )}
           </div>
-        )}
-      </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 transition hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85"
-        >
-          <Upload className="h-4 w-4" />
-          <span className="text-xs font-medium">本地图片</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setUrlOpen((value) => !value)
-            setUrlValue('')
-          }}
-          className={[
-            'flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border transition',
-            urlOpen
-              ? 'border-slate-900/25 dark:border-white/30 bg-slate-900/10 dark:bg-white/15 text-slate-900 dark:text-white shadow-lg'
-              : 'border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85',
-          ].join(' ')}
-        >
-          <Link className="h-4 w-4" />
-          <span className="text-xs font-medium">在线链接</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => applyBing()}
-          className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 text-slate-600 dark:text-white/60 transition hover:border-slate-900/20 dark:hover:border-white/20 hover:bg-slate-900/10 dark:hover:bg-white/10 hover:text-slate-800 dark:hover:text-white/85"
-        >
-          <Globe className="h-4 w-4" />
-          <span className="text-xs font-medium">Bing 每日图像</span>
-        </button>
-      </div>
-
-      {urlOpen && (
-        <div className="mt-3 flex flex-col gap-2 rounded-2xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 p-3">
-          <input
-            type="text"
-            value={urlValue}
-            onChange={(e) => setUrlValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') applyUrlInput()
-            }}
-            placeholder="输入图片URL..."
-            autoFocus
-            className="rounded-xl border border-slate-900/10 dark:border-white/10 bg-slate-900/5 dark:bg-white/5 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-white/40 focus:border-slate-900/25 dark:focus:border-white/25 focus:outline-none"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
+          <div className="grid grid-cols-3 gap-2.5">
+            <SettingsOptionCard
+              role="button"
+              align="center"
+              surface="control"
+              title="本地图片"
+              icon={<Upload className="h-4 w-4" />}
+              selected={false}
+              onClick={() => fileInputRef.current?.click()}
+              className="rounded-xl"
+            />
+            <SettingsOptionCard
+              role="button"
+              align="center"
+              surface="control"
+              title="在线链接"
+              icon={<Link className="h-4 w-4" />}
+              selected={urlOpen}
+              pressed={urlOpen}
               onClick={() => {
-                setUrlOpen(false)
+                setUrlOpen((value) => !value)
                 setUrlValue('')
               }}
-              className="flex-1 rounded-xl px-3 py-1.5 text-xs text-slate-600 dark:text-white/60 transition hover:bg-slate-900/10 dark:hover:bg-white/10"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              onClick={applyUrlInput}
-              disabled={!urlValue.trim()}
-              className="flex-1 rounded-xl bg-slate-900/10 dark:bg-white/10 px-3 py-1.5 text-xs text-slate-900 dark:text-white transition hover:bg-slate-900/20 dark:hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              应用
-            </button>
+              className="rounded-xl"
+            />
+            <SettingsOptionCard
+              role="button"
+              align="center"
+              surface="control"
+              title="Bing 每日图像"
+              icon={<Globe className="h-4 w-4" />}
+              selected={false}
+              onClick={() => applyBing()}
+              className="rounded-xl"
+            />
           </div>
-        </div>
-      )}
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleFileChange}
-      />
-        </>
+          {urlOpen && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-dashed border-[var(--panel-border-dashed)] bg-[var(--panel-card-muted-bg)] p-3">
+              <input
+                type="text"
+                value={urlValue}
+                onChange={(e) => setUrlValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && urlValue.trim()) {
+                    e.preventDefault()
+                    applyUrlInput()
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setUrlOpen(false)
+                    setUrlValue('')
+                  }
+                }}
+                placeholder="输入图片 URL..."
+                aria-label="壁纸图片链接"
+                autoFocus
+                className={settingsInputClass}
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUrlOpen(false)
+                    setUrlValue('')
+                  }}
+                  className={`${settingsButtonGhostClass} flex-1`}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={applyUrlInput}
+                  disabled={!urlValue.trim()}
+                  className={`${settingsButtonPrimaryClass} flex-1`}
+                >
+                  应用
+                </button>
+              </div>
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+        </SettingsCard>
       )}
-    </div>
+    </SettingsSection>
   )
 }
 
@@ -1073,24 +1133,32 @@ function WidgetSettingsSection({ entry }: { entry: SettingsEntry }) {
 
   const schema = entry.schema
   if (!schema) {
-    return <p className="text-sm text-slate-600 dark:text-white/50">没有可配置的选项。</p>
+    return <SettingsEmptyState text="没有可配置的选项。" />
   }
+
   const visibleFields = schema.fields.filter((field) => !field.showWhen || field.showWhen(settings))
+  const showSchemaTitle =
+    schema.title.trim().toLowerCase() !== entry.label.trim().toLowerCase()
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h4 className="text-sm font-medium text-slate-900 dark:text-white">{schema.title}</h4>
-        {schema.description && <p className="mt-1 text-xs text-slate-600 dark:text-white/50">{schema.description}</p>}
-      </div>
-      {visibleFields.map((field) => (
-        <SettingField
-          key={field.key}
-          field={field}
-          value={settings[field.key]}
-          onChange={(value) => setSetting(field.key, value)}
-        />
-      ))}
-    </div>
+    <SettingsSection
+      title={showSchemaTitle ? schema.title : undefined}
+      description={schema.description}
+    >
+      {visibleFields.length > 0 ? (
+        <SettingsCard>
+          {visibleFields.map((field) => (
+            <SettingField
+              key={field.key}
+              field={field}
+              value={settings[field.key]}
+              onChange={(value) => setSetting(field.key, value)}
+            />
+          ))}
+        </SettingsCard>
+      ) : (
+        <SettingsEmptyState text="当前没有可配置的选项。" />
+      )}
+    </SettingsSection>
   )
 }

@@ -49,71 +49,93 @@ function ChromeIconButton({
   )
 }
 
+type ActiveModal = 'settings' | 'plugins' | null
+
 /** Overlay shown while a lazily-imported modal chunk is loading. */
-function OverlayFallback({ panelClassName }: { panelClassName: string }) {
+function OverlayFallback({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div
-        className={`chrome-panel absolute left-1/2 top-1/2 h-[620px] w-[780px] max-h-[85vh] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border shadow-2xl ${panelClassName}`}
-      />
+    <div className="settings-dialog fixed inset-0 z-50" role="dialog" aria-modal="true">
+      <div className="settings-backdrop absolute inset-0 backdrop-blur-sm" onClick={onClose} />
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 sm:p-6">
+        <div className="chrome-panel settings-panel settings-surface pointer-events-auto h-[620px] w-[780px] max-h-[85vh] max-w-[92vw] overflow-hidden rounded-3xl border shadow-2xl" />
+      </div>
     </div>
   )
 }
 
 function SettingsButton({
+  open,
+  onOpen,
+  onClose,
   theme,
   onThemeChange,
   fontFamily,
   onFontFamilyChange,
   background,
 }: {
+  open: boolean
+  onOpen: () => void
+  onClose: () => void
   theme: ThemeMode
   onThemeChange: (theme: ThemeMode) => void
   fontFamily: FontFamily
   onFontFamilyChange: (font: FontFamily) => void
   background: BackgroundControls
 }) {
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => setOpen(false), [])
   const { component: SettingsPanelComponent, request: preload } = useLazyComponent(loadSettingsPanel)
+  const handleOpen = useCallback(() => {
+    preload()
+    onOpen()
+  }, [onOpen, preload])
 
   return (
     <>
-      <ChromeIconButton label="Settings" onClick={() => setOpen(true)} onPreload={preload}>
+      <ChromeIconButton label="Settings" onClick={handleOpen} onPreload={preload}>
         <Settings className="h-4 w-4" />
       </ChromeIconButton>
-      {open && (SettingsPanelComponent ? (
-        <SettingsPanelComponent
-          theme={theme}
-          onThemeChange={onThemeChange}
-          fontFamily={fontFamily}
-          onFontFamilyChange={onFontFamilyChange}
-          background={background}
-          onClose={close}
-        />
-      ) : (
-        <OverlayFallback panelClassName="settings-panel" />
-      ))}
+      {open &&
+        (SettingsPanelComponent ? (
+          <SettingsPanelComponent
+            theme={theme}
+            onThemeChange={onThemeChange}
+            fontFamily={fontFamily}
+            onFontFamilyChange={onFontFamilyChange}
+            background={background}
+            onClose={onClose}
+          />
+        ) : (
+          <OverlayFallback onClose={onClose} />
+        ))}
     </>
   )
 }
 
-function PluginsButton() {
-  const [open, setOpen] = useState(false)
-  const close = useCallback(() => setOpen(false), [])
+function PluginsButton({
+  open,
+  onOpen,
+  onClose,
+}: {
+  open: boolean
+  onOpen: () => void
+  onClose: () => void
+}) {
   const { component: PluginManagerComponent, request: preload } = useLazyComponent(loadPluginManager)
+  const handleOpen = useCallback(() => {
+    preload()
+    onOpen()
+  }, [onOpen, preload])
 
   return (
     <>
-      <ChromeIconButton label="Plugins" onClick={() => setOpen(true)} onPreload={preload}>
+      <ChromeIconButton label="Plugins" onClick={handleOpen} onPreload={preload}>
         <Blocks className="h-4 w-4" />
       </ChromeIconButton>
-      {open && (PluginManagerComponent ? (
-        <PluginManagerComponent onClose={close} />
-      ) : (
-        <OverlayFallback panelClassName="" />
-      ))}
+      {open &&
+        (PluginManagerComponent ? (
+          <PluginManagerComponent onClose={onClose} />
+        ) : (
+          <OverlayFallback onClose={onClose} />
+        ))}
     </>
   )
 }
@@ -137,6 +159,10 @@ export default function App() {
   const { bg, backgroundSrc } = background
 
   const [isEditing, setIsEditing] = useState(false)
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null)
+  const closeModal = useCallback(() => setActiveModal(null), [])
+  const openSettings = useCallback(() => setActiveModal('settings'), [])
+  const openPlugins = useCallback(() => setActiveModal('plugins'), [])
 
   useEffect(() => {
     // `webFonts.ts` already applied the stored value at boot. This effect only
@@ -211,13 +237,20 @@ export default function App() {
           </button>
 
           <SettingsButton
+            open={activeModal === 'settings'}
+            onOpen={openSettings}
+            onClose={closeModal}
             theme={theme}
             onThemeChange={setTheme}
             fontFamily={fontFamily}
             onFontFamilyChange={setFontFamily}
             background={background}
           />
-          <PluginsButton />
+          <PluginsButton
+            open={activeModal === 'plugins'}
+            onOpen={openPlugins}
+            onClose={closeModal}
+          />
         </div>
 
         <div className="relative z-10 flex min-h-screen flex-col items-center justify-center px-6 py-24">

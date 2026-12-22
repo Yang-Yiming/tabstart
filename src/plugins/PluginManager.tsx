@@ -1,8 +1,12 @@
 import { Layers, Plus, Puzzle, X } from 'lucide-react'
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
-import { RevealOnMount } from '../components/RevealOnMount'
+import { useId, useState, type ReactNode } from 'react'
 import { Toggle } from '../components/Toggle'
-import { ThemeSurface } from '../components/ThemeSurface'
+import { ModalDialog } from '../components/settings/ModalDialog'
+import {
+  SettingsCard,
+  SettingsEmptyState,
+  settingsCloseButtonClass,
+} from '../components/settings/SettingsPrimitives'
 import { pluginDescriptors, useEnabledPlugins } from './registry'
 import type { HomepagePlugin } from './runtime'
 
@@ -15,16 +19,9 @@ type TabId = 'builtin' | 'external'
  * Plugins live in the repo under src/plugins/<id>/ — no runtime authoring.
  */
 export function PluginManager({ onClose }: { onClose: () => void }) {
+  const titleId = useId()
   const [activeTab, setActiveTab] = useState<TabId>('builtin')
   const { isEnabled, setEnabled } = useEnabledPlugins()
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   const builtins = pluginDescriptors.filter((plugin) => plugin.builtin)
   const external = pluginDescriptors.filter((plugin) => !plugin.builtin)
@@ -35,94 +32,95 @@ export function PluginManager({ onClose }: { onClose: () => void }) {
   ]
 
   return (
-    <RevealOnMount className="fixed inset-0 z-50" onClose={onClose}>
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <Suspense
-        fallback={
-          <div className="chrome-panel absolute left-1/2 top-1/2 h-[620px] w-[780px] max-h-[85vh] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-3xl border shadow-2xl" />
-        }
-      >
-            <ThemeSurface
-              onClick={(event) => event.stopPropagation()}
-              fallbackClassName="chrome-panel"
-              className="absolute left-1/2 top-1/2 flex h-[620px] w-[780px] max-h-[85vh] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border chrome-panel shadow-2xl"
-            >
-            <div className="flex items-center justify-between border-b border-white/10 p-6">
-              <div>
-                <h3 className="text-lg font-medium text-white">插件管理器</h3>
-                <p className="mt-1 text-xs text-white/50">
-                  停用后从网格与添加面板隐藏，布局保留；重新启用即恢复。
-                </p>
-              </div>
+    <ModalDialog onClose={onClose} labelledBy={titleId} panelClassName="flex-col">
+      <div className="flex shrink-0 items-center justify-between gap-4 border-b border-[var(--panel-border)] px-6 py-4">
+        <div className="min-w-0">
+          <h3
+            id={titleId}
+            className="text-base font-semibold tracking-[-0.01em] text-[var(--panel-text)]"
+          >
+            插件管理器
+          </h3>
+          <p className="mt-0.5 text-xs leading-5 text-[var(--panel-text-muted)]">
+            停用后从网格与添加面板隐藏，布局保留；重新启用即恢复。
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className={settingsCloseButtonClass}
+          aria-label="关闭插件管理器"
+          title="关闭 (Esc)"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <div className="shrink-0 px-6 pb-4 pt-4">
+        <div
+          className="flex gap-1 rounded-xl border border-[var(--panel-border)] bg-[var(--panel-card-muted-bg)] p-1"
+          role="tablist"
+          aria-label="插件分类"
+        >
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={onClose}
-                className="rounded-full p-2 text-white/60 transition hover:bg-white/10 hover:text-white"
-                aria-label="Close"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={[
+                  'flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition',
+                  active
+                    ? 'bg-[var(--panel-active-bg)] text-[var(--panel-text)] shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-[var(--panel-border)]'
+                    : 'text-[var(--panel-text-secondary)] hover:bg-[var(--panel-control-hover-bg)] hover:text-[var(--panel-text)]',
+                ].join(' ')}
               >
-                <X className="h-4 w-4" />
+                <span
+                  className={
+                    active ? 'text-[var(--panel-accent)]' : 'text-[var(--panel-text-muted)]'
+                  }
+                >
+                  {tab.icon}
+                </span>
+                {tab.label}
+                <span
+                  className={[
+                    'rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                    active
+                      ? 'bg-[var(--panel-accent-soft)] text-[var(--panel-accent)]'
+                      : 'bg-[var(--panel-control-hover-bg)] text-[var(--panel-text-muted)]',
+                  ].join(' ')}
+                >
+                  {tab.count}
+                </span>
               </button>
-            </div>
+            )
+          })}
+        </div>
+      </div>
 
-            <div className="px-6 pb-4 pt-4">
-              <div
-                className="plugin-manager-tabs flex gap-1 rounded-xl bg-black/30 p-1"
-                role="tablist"
-                aria-label="插件分类"
-              >
-                {tabs.map((tab) => {
-                  const active = activeTab === tab.id
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={[
-                        'plugin-manager-tab flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition',
-                        active
-                          ? 'bg-white/15 text-white shadow'
-                          : 'text-white/50 hover:bg-white/5 hover:text-white/85',
-                      ].join(' ')}
-                    >
-                      {tab.icon}
-                      {tab.label}
-                      <span
-                        className={[
-                          'plugin-manager-count rounded-full px-1.5 py-px text-[10px] font-semibold tabular-nums',
-                          active ? 'bg-white/15 text-white/80' : 'bg-white/10 text-white/50',
-                        ].join(' ')}
-                      >
-                        {tab.count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
-              {activeTab === 'builtin' ? (
-                builtins.length > 0 ? (
-                  <PluginList plugins={builtins} isEnabled={isEnabled} onToggle={setEnabled} />
-                ) : (
-                  <EmptyState text="暂无内置插件。" />
-                )
-              ) : (
-                <>
-                  {external.length > 0 ? (
-                    <PluginList plugins={external} isEnabled={isEnabled} onToggle={setEnabled} />
-                  ) : (
-                    <EmptyState text="暂无外置插件。" />
-                  )}
-                  <HowToAdd />
-                </>
-              )}
-            </div>
-          </ThemeSurface>
-      </Suspense>
-    </RevealOnMount>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+        {activeTab === 'builtin' ? (
+          builtins.length > 0 ? (
+            <PluginList plugins={builtins} isEnabled={isEnabled} onToggle={setEnabled} />
+          ) : (
+            <SettingsEmptyState text="暂无内置插件。" />
+          )
+        ) : (
+          <>
+            {external.length > 0 ? (
+              <PluginList plugins={external} isEnabled={isEnabled} onToggle={setEnabled} />
+            ) : (
+              <SettingsEmptyState text="暂无外置插件。" />
+            )}
+            <HowToAdd />
+          </>
+        )}
+      </div>
+    </ModalDialog>
   )
 }
 
@@ -134,64 +132,92 @@ interface PluginListProps {
 
 function PluginList({ plugins, isEnabled, onToggle }: PluginListProps) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <SettingsCard>
       {plugins.map((plugin) => (
-        <div
+        <PluginRow
           key={plugin.id}
-          className="flex items-center justify-between gap-4 rounded-xl border border-white/10 bg-white/5 px-4 py-3"
-        >
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
-              {plugin.name}
-              <span className="rounded-full bg-white/10 px-1.5 py-px font-mono text-[9px] text-white/50">
-                {plugin.id}
-              </span>
-            </div>
-            {plugin.description && (
-              <p className="mt-0.5 text-xs leading-5 text-white/50">{plugin.description}</p>
-            )}
-          </div>
-          <Toggle checked={isEnabled(plugin.id)} onChange={(enabled) => onToggle(plugin.id, enabled)} />
-        </div>
+          plugin={plugin}
+          enabled={isEnabled(plugin.id)}
+          onToggle={(enabled) => onToggle(plugin.id, enabled)}
+        />
       ))}
+    </SettingsCard>
+  )
+}
+
+function PluginRow({
+  plugin,
+  enabled,
+  onToggle,
+}: {
+  plugin: HomepagePlugin
+  enabled: boolean
+  onToggle: (enabled: boolean) => void
+}) {
+  const id = useId()
+  const controlId = `${id}-toggle`
+  const labelId = `${id}-label`
+
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <label
+            id={labelId}
+            htmlFor={controlId}
+            className="cursor-pointer text-sm font-medium text-[var(--panel-text)]"
+          >
+            {plugin.name}
+          </label>
+          <span className="rounded-full border border-[var(--panel-border)] bg-[var(--panel-control-bg)] px-2 py-0.5 font-mono text-[10px] text-[var(--panel-text-muted)]">
+            {plugin.id}
+          </span>
+        </div>
+        {plugin.description && (
+          <p className="mt-0.5 text-xs leading-5 text-[var(--panel-text-muted)]">
+            {plugin.description}
+          </p>
+        )}
+      </div>
+      <Toggle
+        id={controlId}
+        ariaLabelledBy={labelId}
+        checked={enabled}
+        onChange={onToggle}
+      />
     </div>
   )
 }
 
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-white/10 bg-white/5 px-8 py-10 text-center text-sm text-white/40">
-      {text}
-    </div>
-  )
-}
+const inlineCodeClass =
+  'rounded border border-[var(--panel-border)] bg-[var(--panel-control-bg)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--panel-text)]'
 
 function HowToAdd() {
   return (
-    <div className="mt-6 rounded-2xl border border-white/10 bg-black/20 p-4">
-      <h4 className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-white/40">
-        <Plus className="h-3 w-3" />
+    <div className="mt-6 rounded-2xl border border-[var(--panel-border)] bg-[var(--panel-card-muted-bg)] p-4">
+      <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--panel-text-muted)]">
+        <Plus className="h-3.5 w-3.5" />
         如何新增插件
       </h4>
-      <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs leading-5 text-white/60">
+      <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-xs leading-5 text-[var(--panel-text-secondary)]">
         <li>
-          复制 <code className="rounded bg-white/10 px-1">user-plugins/example/</code> 目录并重命名（如{' '}
-          <code className="rounded bg-white/10 px-1">user-plugins/myplugin/</code>）。
+          复制 <code className={inlineCodeClass}>user-plugins/example/</code> 目录并重命名（如{' '}
+          <code className={inlineCodeClass}>user-plugins/myplugin/</code>）。
         </li>
         <li>
-          编辑 <code className="rounded bg-white/10 px-1">plugin.tsx</code>：改 widget 的 id / name /
-            尺寸 / settings，并用 <code className="rounded bg-white/10 px-1">defineWidgetPlugin</code> 导出。
+          编辑 <code className={inlineCodeClass}>plugin.tsx</code>：改 widget 的 id / name /
+          尺寸 / settings，并用 <code className={inlineCodeClass}>defineWidgetPlugin</code> 导出。
         </li>
         <li>
-          重写组件文件。可用 API：<code className="rounded bg-white/10 px-1">WidgetCard</code>、
-          <code className="rounded bg-white/10 px-1">useWidgetSettings</code>、props（widgetKey / preview / compact）。
+          重写组件文件。可用 API：<code className={inlineCodeClass}>WidgetCard</code>、
+          <code className={inlineCodeClass}>useWidgetSettings</code>、props（widgetKey / preview / compact）。
         </li>
         <li>
-          若请求远端接口，在 <code className="rounded bg-white/10 px-1">public/manifest.json</code> 的
+          若请求远端接口，在 <code className={inlineCodeClass}>public/manifest.json</code> 的
           host_permissions 里加上对应域名（MV3 需要静态白名单）。
         </li>
         <li>
-          重新 <code className="rounded bg-white/10 px-1">bun run build:extension</code>，插件会自动出现在这里。
+          重新 <code className={inlineCodeClass}>bun run build:extension</code>，插件会自动出现在这里。
         </li>
       </ol>
     </div>
