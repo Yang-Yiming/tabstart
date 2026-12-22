@@ -1,6 +1,7 @@
-import { useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Circle, Plus, Repeat2, Target, Trash2 } from 'lucide-react'
 import { WidgetCard } from '../../components/WidgetCard'
+import { useTodayKey } from '../../hooks/useTodayKey'
 import { formatDateKey } from '../_shared/activity'
 import { useKanbanStore } from '../kanban/kanban'
 import { getActiveDrag, clearActiveDrag, getDragData, isTaskDrag, setDragData, transferKanbanToTodo } from '../_shared/taskTransfer'
@@ -8,6 +9,7 @@ import { useWidgetSettings } from '../widgetSettings'
 import {
   addDays,
   createId,
+  dateFromKey,
   formatDateLabel,
   isCompleted,
   isOverdue,
@@ -41,8 +43,26 @@ export function TodoWidget() {
   const [draft, setDraft] = useState('')
   const [recurrence, setRecurrence] = useState<TodoRecurrence>('none')
   const [parentId, setParentId] = useState('')
-  const [selectedDate, setSelectedDate] = useState(() => new Date())
+  const todayKey = useTodayKey()
+  const today = useMemo(() => dateFromKey(todayKey), [todayKey])
+  const prevTodayKeyRef = useRef(todayKey)
+  const [selectedDate, setSelectedDate] = useState(() => dateFromKey(todayKey))
   const [dragOver, setDragOver] = useState(false)
+
+  useEffect(() => {
+    const prevTodayKey = prevTodayKeyRef.current
+    if (prevTodayKey === todayKey) return
+    prevTodayKeyRef.current = todayKey
+    setSelectedDate((current) =>
+      formatDateKey(current) === prevTodayKey ? dateFromKey(todayKey) : current,
+    )
+  }, [todayKey])
+
+  useEffect(() => {
+    const clearDrag = () => setDragOver(false)
+    window.addEventListener('dragend', clearDrag)
+    return () => window.removeEventListener('dragend', clearDrag)
+  }, [])
 
   const goals = useMemo(() => store.items.filter((item) => item.horizon === 'goal'), [store.items])
   const visibleItems = useMemo(() => {
@@ -51,22 +71,21 @@ export function TodoWidget() {
     // the `completedToBottom` setting is on.
     const rank = (item: TodoItem) => {
       if (completedToBottom && isCompleted(item, selectedDate)) return 2
-      if (view === 'daily' && isOverdue(item)) return 0
+      if (view === 'daily' && isOverdue(item, today)) return 0
       return 1
     }
     if (view === 'daily') {
-      const todayKey = formatDateKey(new Date())
       const selectedKey = formatDateKey(selectedDate)
       return store.items
         .filter(
           (item) =>
             isScheduledForDate(item, selectedDate) ||
-            (selectedKey === todayKey && carryOverOverdue && isOverdue(item)),
+            (selectedKey === todayKey && carryOverOverdue && isOverdue(item, today)),
         )
         .sort((a, b) => rank(a) - rank(b))
     }
     return store.items.filter((item) => item.horizon === view).sort((a, b) => rank(a) - rank(b))
-  }, [carryOverOverdue, completedToBottom, selectedDate, store.items, view])
+  }, [carryOverOverdue, completedToBottom, selectedDate, store.items, today, todayKey, view])
 
   const addItem = () => {
     const title = draft.trim()
@@ -100,7 +119,7 @@ export function TodoWidget() {
   }
 
   const completedCount = visibleItems.filter((item) => isCompleted(item, selectedDate)).length
-  const selectedDateLabel = formatDateLabel(selectedDate)
+  const selectedDateLabel = formatDateLabel(selectedDate, today)
 
   const handleTaskDrop = (event: DragEvent) => {
     const dragged = getDragData(event)
@@ -109,10 +128,12 @@ export function TodoWidget() {
       event.preventDefault()
       setDragOver(false)
       handleReorder(dragged.id)
+      clearActiveDrag()
       return
     }
     event.preventDefault()
     setDragOver(false)
+    clearActiveDrag()
     if (!dragged || dragged.source !== 'kanban') return
     const { kanban, todo } = transferKanbanToTodo(
       kanbanStore,
@@ -161,7 +182,7 @@ export function TodoWidget() {
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedDate(new Date())}
+                onClick={() => setSelectedDate(dateFromKey(todayKey))}
                 className="max-w-16 truncate px-1 text-[10px] font-medium text-white/65 transition hover:text-white"
                 title="Return to today"
               >
@@ -190,7 +211,11 @@ export function TodoWidget() {
           event.dataTransfer.dropEffect = 'move'
           setDragOver(true)
         }}
-        onDragLeave={() => setDragOver(false)}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDragOver(false)
+          }
+        }}
         onDrop={handleTaskDrop}
         className={[
           'min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
@@ -215,7 +240,7 @@ export function TodoWidget() {
         ) : (
           <div className="space-y-0.5">
             {visibleItems.map((item) => (
-              <TaskRow key={item.id} item={item} goals={goals} date={selectedDate} onToggle={toggleItem} onRemove={removeItem} onReorder={handleReorder} />
+              <TaskRow key={item.id} item={item} goals={goals} date={selectedDate} today={today} onToggle={toggleItem} onRemove={removeItem} onReorder={handleReorder} />
             ))}
           </div>
         )}
@@ -294,6 +319,7 @@ interface TaskRowProps {
   item: TodoItem
   goals: TodoItem[]
   date: Date
+  today?: Date
   onToggle: (item: TodoItem) => void
   onRemove: (id: string) => void
   /** Present when the parent supports manual reorder via drag & drop. */
@@ -308,6 +334,13 @@ function useReorderDropTarget<T extends { id: string }>({
   onReorder?: (draggedId: string, beforeId: string) => void
 }) {
   const [dropActive, setDropActive] = useState(false)
+
+  useEffect(() => {
+    const clearDrop = () => setDropActive(false)
+    window.addEventListener('dragend', clearDrop)
+    return () => window.removeEventListener('dragend', clearDrop)
+  }, [])
+
   /** The in-flight drag only when it is an internal todo drag onto another row. */
   const activeTodoDrag = () => {
     if (!onReorder) return null
@@ -317,7 +350,10 @@ function useReorderDropTarget<T extends { id: string }>({
   return {
     dropActive,
     dragHandlers: {
-      onDragEnd: clearActiveDrag,
+      onDragEnd: () => {
+        setDropActive(false)
+        clearActiveDrag()
+      },
       onDragOver: (event: DragEvent) => {
         if (!activeTodoDrag()) return
         event.preventDefault()
@@ -325,7 +361,11 @@ function useReorderDropTarget<T extends { id: string }>({
         event.dataTransfer.dropEffect = 'move'
         setDropActive(true)
       },
-      onDragLeave: () => setDropActive(false),
+      onDragLeave: (event: DragEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDropActive(false)
+        }
+      },
       onDrop: (event: DragEvent) => {
         if (!onReorder) return
         const active = activeTodoDrag()
@@ -333,16 +373,17 @@ function useReorderDropTarget<T extends { id: string }>({
         event.preventDefault()
         event.stopPropagation()
         setDropActive(false)
+        clearActiveDrag()
         onReorder(active.id, item.id)
       },
     },
   }
 }
 
-export function TaskRow({ item, goals, date, onToggle, onRemove, onReorder }: TaskRowProps) {
+export function TaskRow({ item, goals, date, today, onToggle, onRemove, onReorder }: TaskRowProps) {
   const done = isCompleted(item, date)
   const goal = goals.find((candidate) => candidate.id === item.parentId)
-  const overdue = isOverdue(item)
+  const overdue = isOverdue(item, today)
   const { dropActive, dragHandlers } = useReorderDropTarget({ item, onReorder })
   return (
     <div

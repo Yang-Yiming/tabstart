@@ -9,6 +9,7 @@ import {
   type BookmarkGroup,
   type BookmarkLink,
 } from './bookmarks'
+import { normalizeBookmarkUrl } from './url'
 
 export function BookmarksWidget() {
   const [groups, setGroups] = useBookmarkStore()
@@ -203,17 +204,29 @@ function LinkRow({ link, onUpdate, onRemove }: LinkRowProps) {
     )
   }
 
+  const safeUrl = normalizeBookmarkUrl(link.url)
+
   return (
     <li className="group/link flex items-center rounded-xl px-2 py-1.5 transition hover:bg-white/10">
-      <a
-        href={link.url}
-        target="_blank"
-        rel="noreferrer"
-        className="flex min-w-0 flex-1 items-center gap-2 text-white/90"
-      >
-        <Icon className="h-4 w-4 shrink-0 text-white/60" />
-        <span className="truncate text-sm">{link.title}</span>
-      </a>
+      {safeUrl.ok ? (
+        <a
+          href={safeUrl.url}
+          target="_blank"
+          rel="noreferrer"
+          className="flex min-w-0 flex-1 items-center gap-2 text-white/90"
+        >
+          <Icon className="h-4 w-4 shrink-0 text-white/60" />
+          <span className="truncate text-sm">{link.title}</span>
+        </a>
+      ) : (
+        <span
+          className="flex min-w-0 flex-1 items-center gap-2 text-white/45"
+          title="Invalid bookmark URL — edit to fix"
+        >
+          <Icon className="h-4 w-4 shrink-0 text-white/40" />
+          <span className="truncate text-sm">{link.title}</span>
+        </span>
+      )}
       <button
         type="button"
         onClick={() => setEditing(true)}
@@ -243,15 +256,22 @@ interface LinkFormProps {
 function LinkForm({ onSave, onCancel, initial }: LinkFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '')
   const [url, setUrl] = useState(initial?.url ?? '')
+  const [error, setError] = useState<string | null>(null)
   const canSave = Boolean(title.trim() && url.trim())
 
   const submit = () => {
     if (!canSave) return
+    const result = normalizeBookmarkUrl(url)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setError(null)
     onSave({
       id: initial?.id ?? newBookmarkId('link'),
       title: title.trim(),
-      url: url.trim(),
-      icon: initial?.icon ?? guessIcon(url),
+      url: result.url,
+      icon: initial?.icon ?? guessIcon(result.url),
     })
   }
 
@@ -293,13 +313,22 @@ function LinkForm({ onSave, onCancel, initial }: LinkFormProps) {
       </div>
       <input
         value={url}
-        onChange={(event) => setUrl(event.target.value)}
+        onChange={(event) => {
+          setUrl(event.target.value)
+          if (error) setError(null)
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') onCancel()
         }}
         placeholder="https://..."
+        aria-invalid={error ? 'true' : undefined}
         className="mt-1 w-full bg-transparent text-[11px] text-white/60 outline-none placeholder:text-white/30"
       />
+      {error && (
+        <p role="alert" className="mt-1 text-[11px] text-amber-300/90">
+          {error}
+        </p>
+      )}
     </form>
   )
 }

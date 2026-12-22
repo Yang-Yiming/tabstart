@@ -409,11 +409,17 @@ export function Dashboard({ isEditing }: Props) {
     return groupWidgets(available)
   }, [activeKeys, isEnabled, widgets])
 
+  const activeBreakpoint = breakpointForWidth(gridWidth)
+
   const renderedWidgets = useMemo(() => {
+    const activeLayout = displayLayouts[activeBreakpoint] ?? []
+    const activeByKey = new Map(activeLayout.map((item) => [item.i, item]))
+
     return (displayLayouts.lg ?? []).map((item) => {
       const plugin = resolveWidget(item.i)
       if (!plugin) return null
       const canExpand = Boolean(plugin.expandedComponent || (plugin.expandTo && resolveWidget(plugin.expandTo)))
+      const activeItem = activeByKey.get(item.i) ?? item
 
       return (
         <DashboardSlot
@@ -421,7 +427,7 @@ export function Dashboard({ isEditing }: Props) {
           widgetKey={item.i}
           component={plugin.component}
           name={plugin.name}
-          compact={item.h === 1}
+          compact={activeItem.h === 1}
           canExpand={canExpand}
           showExpandButton={showExpandButton}
           isEditing={isEditing}
@@ -430,7 +436,7 @@ export function Dashboard({ isEditing }: Props) {
         />
       )
     })
-  }, [displayLayouts, handleExpand, handleRemove, isEditing, showExpandButton])
+  }, [activeBreakpoint, displayLayouts, handleExpand, handleRemove, isEditing, showExpandButton])
 
   return (
     <div
@@ -459,7 +465,7 @@ export function Dashboard({ isEditing }: Props) {
         </GridEditor>
       ) : (
         <StaticWidgetGrid
-          layout={displayLayouts[breakpointForWidth(gridWidth)] ?? []}
+          layout={displayLayouts[activeBreakpoint] ?? []}
           containerWidth={gridWidth}
         >
           {renderedWidgets}

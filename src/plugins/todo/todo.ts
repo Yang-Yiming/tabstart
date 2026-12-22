@@ -84,6 +84,43 @@ export function moveTodoItem(items: TodoItem[], id: string, beforeId?: string): 
   return without
 }
 
+/**
+ * Move a todo item to a target horizon (updating horizon-specific fields when
+ * crossing columns) and place it before `beforeId`, or at the end when omitted.
+ */
+export function moveTodoItemToHorizon(
+  items: TodoItem[],
+  id: string,
+  targetHorizon: TodoHorizon,
+  scheduledDate?: string,
+  beforeId?: string,
+): TodoItem[] {
+  const dragged = items.find((candidate) => candidate.id === id)
+  if (!dragged) return items
+
+  const updated: TodoItem =
+    dragged.horizon === targetHorizon
+      ? dragged
+      : targetHorizon === 'daily'
+        ? { ...dragged, horizon: 'daily', scheduledDate }
+        : targetHorizon === 'weekly'
+          ? { ...dragged, horizon: 'weekly', scheduledDate: undefined }
+          : {
+              ...dragged,
+              horizon: 'goal',
+              scheduledDate: undefined,
+              parentId: undefined,
+              recurrence: 'none',
+              completedDates: undefined,
+            }
+
+  const without = items.filter((candidate) => candidate.id !== id)
+  const index = beforeId ? without.findIndex((candidate) => candidate.id === beforeId) : -1
+  if (index === -1) return [...without, updated]
+  without.splice(index, 0, updated)
+  return without
+}
+
 export function isRecurring(item: TodoItem) {
   return item.recurrence !== 'none'
 }
@@ -111,12 +148,12 @@ export function dateFromKey(key: string) {
   return new Date(`${key}T12:00:00`)
 }
 
-export function formatDateLabel(date: Date) {
+export function formatDateLabel(date: Date, today = new Date()) {
   const key = formatDateKey(date)
-  const today = formatDateKey(new Date())
-  const tomorrow = formatDateKey(addDays(new Date(), 1))
-  if (key === today) return 'Today'
-  if (key === tomorrow) return 'Tomorrow'
+  const todayKey = formatDateKey(today)
+  const tomorrowKey = formatDateKey(addDays(today, 1))
+  if (key === todayKey) return 'Today'
+  if (key === tomorrowKey) return 'Tomorrow'
   return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 

@@ -66,6 +66,15 @@ export function KanbanFullWidget({ widgetKey }: WidgetProps) {
     return map
   }, [store.tasks])
 
+  useEffect(() => {
+    const clearDrag = () => {
+      setDraggingId(null)
+      setDragOver(null)
+    }
+    window.addEventListener('dragend', clearDrag)
+    return () => window.removeEventListener('dragend', clearDrag)
+  }, [])
+
   const handleDrop = (event: DragEvent, column: KanbanColumnId, beforeTaskId?: string) => {
     event.preventDefault()
     const dragged = getDragData(event)
@@ -78,6 +87,7 @@ export function KanbanFullWidget({ widgetKey }: WidgetProps) {
     }
     setDraggingId(null)
     setDragOver(null)
+    clearActiveDrag()
   }
 
   const handleRename = (taskId: string, title: string) => {
@@ -130,6 +140,11 @@ export function KanbanFullWidget({ widgetKey }: WidgetProps) {
                 event.dataTransfer.dropEffect = 'move'
                 setDragOver({ column })
               }}
+              onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setDragOver((prev) => (prev?.column === column ? null : prev))
+                }
+              }}
               onDrop={(event) => handleDrop(event, column)}
             >
               <div className="flex items-center gap-1.5 px-1">
@@ -161,6 +176,11 @@ export function KanbanFullWidget({ widgetKey }: WidgetProps) {
                           event.stopPropagation()
                           event.dataTransfer.dropEffect = 'move'
                           setDragOver({ column, taskId: task.id })
+                        }}
+                        onDragLeave={(event) => {
+                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                            setDragOver((prev) => (prev?.taskId === task.id ? { column } : prev))
+                          }
                         }}
                         onDrop={(event) => {
                           event.stopPropagation()
@@ -247,6 +267,15 @@ export function KanbanCompactWidget({ widgetKey }: WidgetProps) {
   useEffect(() => {
     if (selectedId && !tasks.some((task) => task.id === selectedId)) setSelectedId(null)
   }, [selectedId, tasks])
+
+  useEffect(() => {
+    const clearDrag = () => {
+      setDraggingId(null)
+      setDragOver(null)
+    }
+    window.addEventListener('dragend', clearDrag)
+    return () => window.removeEventListener('dragend', clearDrag)
+  }, [])
 
   useEffect(() => {
     if (!active) return
@@ -350,6 +379,7 @@ export function KanbanCompactWidget({ widgetKey }: WidgetProps) {
     }
     setDraggingId(null)
     setDragOver(null)
+    clearActiveDrag()
   }
 
   return (
@@ -372,6 +402,11 @@ export function KanbanCompactWidget({ widgetKey }: WidgetProps) {
                   event.preventDefault()
                   event.dataTransfer.dropEffect = 'move'
                   setDragOver({ tab: option })
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDragOver((prev) => (prev?.tab === option ? null : prev))
+                  }
                 }}
                 onDrop={(event) => handleDrop(event, option)}
                 className={[
@@ -408,6 +443,11 @@ export function KanbanCompactWidget({ widgetKey }: WidgetProps) {
           event.dataTransfer.dropEffect = 'move'
           setDragOver({ list: true })
         }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            setDragOver((prev) => (prev?.list || prev?.taskId ? null : prev))
+          }
+        }}
         onDrop={(event) => handleDrop(event, column)}
         className={[
           'min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
@@ -441,6 +481,11 @@ export function KanbanCompactWidget({ widgetKey }: WidgetProps) {
                   event.stopPropagation()
                   event.dataTransfer.dropEffect = 'move'
                   setDragOver({ taskId: task.id })
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDragOver((prev) => (prev?.taskId === task.id ? null : prev))
+                  }
                 }}
                 onDrop={(event) => {
                   event.stopPropagation()

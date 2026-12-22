@@ -8,6 +8,7 @@ import {
   buildSearchUrl,
   DEFAULT_SEARCH_SETTINGS,
   formatShortcut,
+  isSearchFocusShortcut,
   normalizeSearchSettings,
   SEARCH_SETTINGS_KEY,
   shortcutMatches,
@@ -69,6 +70,24 @@ function engineIcon(engine: SearchEngineItem | undefined, small: boolean): React
   if (builtinIcon) return small ? builtinIcon.smallIcon : builtinIcon.icon
   const fallback = engine?.name.trim().charAt(0).toUpperCase() || '?'
   return <span className={small ? 'text-xs font-semibold' : 'font-semibold'}>{fallback}</span>
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  const element =
+    target instanceof HTMLElement
+      ? target
+      : target instanceof Node
+        ? target.parentElement
+        : null
+  if (!element) return false
+  if (element.isContentEditable) return true
+  const tag = element.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  return Boolean(element.closest('[contenteditable="true"], [contenteditable=""]'))
+}
+
+function hasOpenDialog(): boolean {
+  return Boolean(document.querySelector('[role="dialog"], .chrome-panel'))
 }
 
 export function SearchWidget() {
@@ -147,9 +166,12 @@ export function SearchWidget() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if (e.isComposing || hasOpenDialog()) return
+
+      if (isSearchFocusShortcut(e)) {
         e.preventDefault()
         inputRef.current?.focus()
+        return
       }
       if (e.key === 'Escape') {
         if (engineDropdownOpen) {
@@ -159,8 +181,14 @@ export function SearchWidget() {
           }
           return
         }
-        setHistoryOpen(false)
-        inputRef.current?.blur()
+        if (historyOpen || document.activeElement === inputRef.current) {
+          setHistoryOpen(false)
+          inputRef.current?.blur()
+        }
+        return
+      }
+      if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) {
+        return
       }
       for (const item of engines) {
         const shortcuts = searchSettings.shortcuts[item.id] ?? []
@@ -173,7 +201,7 @@ export function SearchWidget() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [engines, engineDropdownOpen, searchSettings.shortcuts, selectEngine])
+  }, [engines, engineDropdownOpen, historyOpen, searchSettings.shortcuts, selectEngine])
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
